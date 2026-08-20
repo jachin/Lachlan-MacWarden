@@ -29,27 +29,27 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lachlan MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2C13036A7BB00A4BA21 /* Lachlan MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lachlan MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2D03036A7BC00A4BA21 /* Lachlan MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2DA3036A7BC00A4BA21 /* Lachlan MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenAPI.swift; sourceTree = "<group>"; };
 		18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		18A9A2C33036A7BB00A4BA21 /* Link MacWarden */ = {
+		18A9A2C33036A7BB00A4BA21 /* Lachlan MacWarden */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Link MacWarden";
+			path = "Lachlan MacWarden";
 			sourceTree = "<group>";
 		};
-		18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */ = {
+		18A9A2D33036A7BC00A4BA21 /* Lachlan MacWardenTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Link MacWardenTests";
+			path = "Lachlan MacWardenTests";
 			sourceTree = "<group>";
 		};
-		18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */ = {
+		18A9A2DD3036A7BC00A4BA21 /* Lachlan MacWardenUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Link MacWardenUITests";
+			path = "Lachlan MacWardenUITests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -82,9 +82,9 @@
 		18A9A2B83036A7BB00A4BA21 = {
 			isa = PBXGroup;
 			children = (
-				18A9A2C33036A7BB00A4BA21 /* Link MacWarden */,
-				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
-				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
+				18A9A2C33036A7BB00A4BA21 /* Lachlan MacWarden */,
+				18A9A2D33036A7BC00A4BA21 /* Lachlan MacWardenTests */,
+				18A9A2DD3036A7BC00A4BA21 /* Lachlan MacWardenUITests */,
 				18A9A2C23036A7BB00A4BA21 /* Products */,
 				18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */,
 				18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */,
@@ -94,9 +94,9 @@
 		18A9A2C23036A7BB00A4BA21 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */,
-				18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */,
-				18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */,
+				18A9A2C13036A7BB00A4BA21 /* Lachlan MacWarden.app */,
+				18A9A2D03036A7BC00A4BA21 /* Lachlan MacWardenTests.xctest */,
+				18A9A2DA3036A7BC00A4BA21 /* Lachlan MacWardenUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -104,9 +104,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		18A9A2C03036A7BB00A4BA21 /* Link MacWarden */ = {
+		18A9A2C03036A7BB00A4BA21 /* Lachlan MacWarden */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWarden" */;
+			buildConfigurationList = 18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWarden" */;
 			buildPhases = (
 				18A9A2BD3036A7BB00A4BA21 /* Sources */,
 				18A9A2BE3036A7BB00A4BA21 /* Frameworks */,
@@ -117,18 +117,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				18A9A2C33036A7BB00A4BA21 /* Link MacWarden */,
+				18A9A2C33036A7BB00A4BA21 /* Lachlan MacWarden */,
 			);
 			name = "Lachlan MacWarden";
 			packageProductDependencies = (
 			);
 			productName = "Lachlan MacWarden";
-			productReference = 18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */;
+			productReference = 18A9A2C13036A7BB00A4BA21 /* Lachlan MacWarden.app */;
 			productType = "com.apple.product-type.application";
 		};
-		18A9A2CF3036A7BC00A4BA21 /* Link MacWardenTests */ = {
+		18A9A2CF3036A7BC00A4BA21 /* Lachlan MacWardenTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenTests" */;
+			buildConfigurationList = 18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWardenTests" */;
 			buildPhases = (
 				18A9A2CC3036A7BC00A4BA21 /* Sources */,
 				18A9A2CD3036A7BC00A4BA21 /* Frameworks */,
@@ -140,18 +140,18 @@
 				18A9A2D23036A7BC00A4BA21 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
+				18A9A2D33036A7BC00A4BA21 /* Lachlan MacWardenTests */,
 			);
 			name = "Lachlan MacWardenTests";
 			packageProductDependencies = (
 			);
 			productName = "Lachlan MacWardenTests";
-			productReference = 18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */;
+			productReference = 18A9A2D03036A7BC00A4BA21 /* Lachlan MacWardenTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		18A9A2D93036A7BC00A4BA21 /* Link MacWardenUITests */ = {
+		18A9A2D93036A7BC00A4BA21 /* Lachlan MacWardenUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenUITests" */;
+			buildConfigurationList = 18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWardenUITests" */;
 			buildPhases = (
 				18A9A2D63036A7BC00A4BA21 /* Sources */,
 				18A9A2D73036A7BC00A4BA21 /* Frameworks */,
@@ -163,13 +163,13 @@
 				18A9A2DC3036A7BC00A4BA21 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
+				18A9A2DD3036A7BC00A4BA21 /* Lachlan MacWardenUITests */,
 			);
 			name = "Lachlan MacWardenUITests";
 			packageProductDependencies = (
 			);
 			productName = "Lachlan MacWardenUITests";
-			productReference = 18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */;
+			productReference = 18A9A2DA3036A7BC00A4BA21 /* Lachlan MacWardenUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -209,9 +209,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				18A9A2C03036A7BB00A4BA21 /* Link MacWarden */,
-				18A9A2CF3036A7BC00A4BA21 /* Link MacWardenTests */,
-				18A9A2D93036A7BC00A4BA21 /* Link MacWardenUITests */,
+				18A9A2C03036A7BB00A4BA21 /* Lachlan MacWarden */,
+				18A9A2CF3036A7BC00A4BA21 /* Lachlan MacWardenTests */,
+				18A9A2D93036A7BC00A4BA21 /* Lachlan MacWardenUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -269,12 +269,12 @@
 /* Begin PBXTargetDependency section */
 		18A9A2D23036A7BC00A4BA21 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 18A9A2C03036A7BB00A4BA21 /* Link MacWarden */;
+			target = 18A9A2C03036A7BB00A4BA21 /* Lachlan MacWarden */;
 			targetProxy = 18A9A2D13036A7BC00A4BA21 /* PBXContainerItemProxy */;
 		};
 		18A9A2DC3036A7BC00A4BA21 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 18A9A2C03036A7BB00A4BA21 /* Link MacWarden */;
+			target = 18A9A2C03036A7BB00A4BA21 /* Lachlan MacWarden */;
 			targetProxy = 18A9A2DB3036A7BC00A4BA21 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -501,7 +501,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Link MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Link MacWarden";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lachlan MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lachlan MacWarden";
 			};
 			name = Debug;
 		};
@@ -522,7 +522,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Link MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Link MacWarden";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lachlan MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lachlan MacWarden";
 			};
 			name = Release;
 		};
@@ -541,7 +541,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_TARGET_NAME = "Link MacWarden";
+				TEST_TARGET_NAME = "Lachlan MacWarden";
 			};
 			name = Debug;
 		};
@@ -560,14 +560,14 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_TARGET_NAME = "Link MacWarden";
+				TEST_TARGET_NAME = "Lachlan MacWarden";
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Link MacWarden" */ = {
+		18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Lachlan MacWarden" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				18A9A2E23036A7BC00A4BA21 /* Debug */,
@@ -576,7 +576,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWarden" */ = {
+		18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWarden" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				18A9A2E53036A7BC00A4BA21 /* Debug */,
@@ -585,7 +585,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenTests" */ = {
+		18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWardenTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				18A9A2E83036A7BC00A4BA21 /* Debug */,
@@ -594,7 +594,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenUITests" */ = {
+		18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Lachlan MacWardenUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				18A9A2EB3036A7BC00A4BA21 /* Debug */,
