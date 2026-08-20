@@ -1,10 +1,10 @@
 import Foundation
 import Testing
-@testable import Link_MacWarden
+@testable import Lachlan_MacWarden
 
 @Suite(.serialized)
 @MainActor
-struct Link_MacWardenTests {
+struct Lachlan_MacWardenTests {
     @Test func credentialsNormalizeHostWithoutScheme() throws {
         let credentials = try LinkwardenCredentials.normalized(baseURLString: "linkwarden.example.com", apiKey: " token ")
 

@@ -25,7 +25,7 @@ private struct ConnectionView: View {
                 .foregroundStyle(.tint)
 
             VStack(spacing: 8) {
-                Text("Link MacWarden")
+                Text("Lachlan MacWarden")
                     .font(.largeTitle.weight(.semibold))
                 Text("Connect to your self-hosted Linkwarden instance with an access token.")
                     .foregroundStyle(.secondary)
@@ -213,7 +213,7 @@ private struct SidebarView: View {
                 }
             }
         }
-        .navigationTitle("Linkwarden")
+        .navigationTitle("Lachlan MacWarden")
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
                 if let statusMessage = store.statusMessage {

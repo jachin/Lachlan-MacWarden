@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Link MacWarden is a native macOS application for working with a Linkwarden instance. It is an Xcode project written in Swift and SwiftUI. The app currently includes:
+Lachlan MacWarden is a native macOS application for working with a Linkwarden instance. It is an Xcode project written in Swift and SwiftUI. The app currently includes:
 
 - SwiftUI views and a `NavigationSplitView`-style macOS layout.
 - `LinkwardenStore`, an `@Observable` and `@MainActor` state/coordination object.
@@ -20,7 +20,7 @@ Keep changes focused on the app’s Linkwarden workflow. Do not introduce web-pl
 - `Link MacWarden/LinkwardenStore.swift`: main-actor application state and user actions.
 - `Link MacWarden/Link MacWardenTests/`: unit tests using Swift Testing.
 - `Link MacWarden/Link MacWardenUITests/`: macOS UI tests using XCTest.
-- `Link MacWarden/Link MacWarden.xcodeproj/`: Xcode project configuration.
+- `Link MacWarden/Lachlan MacWarden.xcodeproj/`: Xcode project configuration.
 
 ## SwiftUI conventions
 
@@ -66,15 +66,15 @@ Keep changes focused on the app’s Linkwarden workflow. Do not introduce web-pl
 From the repository root, inspect available schemes with:
 
 ```sh
-xcodebuild -list -project "Link MacWarden/Link MacWarden.xcodeproj"
+xcodebuild -list -project "Link MacWarden/Lachlan MacWarden.xcodeproj"
 ```
 
 Build and test using an available macOS destination and the project’s scheme, for example:
 
 ```sh
 xcodebuild test \
-  -project "Link MacWarden/Link MacWarden.xcodeproj" \
-  -scheme "Link MacWarden" \
+  -project "Link MacWarden/Lachlan MacWarden.xcodeproj"
+  -scheme "Lachlan MacWarden" \
   -destination 'platform=macOS'
 ```
 

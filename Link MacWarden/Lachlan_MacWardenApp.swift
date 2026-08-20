@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct Link_MacWardenApp: App {
+struct Lachlan_MacWardenApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

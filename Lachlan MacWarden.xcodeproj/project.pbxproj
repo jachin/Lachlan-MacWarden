@@ -17,21 +17,21 @@
 			containerPortal = 18A9A2B93036A7BB00A4BA21 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 18A9A2C03036A7BB00A4BA21;
-			remoteInfo = "Link MacWarden";
+			remoteInfo = "Lachlan MacWarden";
 		};
 		18A9A2DB3036A7BC00A4BA21 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 18A9A2B93036A7BB00A4BA21 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 18A9A2C03036A7BB00A4BA21;
-			remoteInfo = "Link MacWarden";
+			remoteInfo = "Lachlan MacWarden";
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Link MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lachlan MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenAPI.swift; sourceTree = "<group>"; };
 		18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -119,10 +119,10 @@
 			fileSystemSynchronizedGroups = (
 				18A9A2C33036A7BB00A4BA21 /* Link MacWarden */,
 			);
-			name = "Link MacWarden";
+			name = "Lachlan MacWarden";
 			packageProductDependencies = (
 			);
-			productName = "Link MacWarden";
+			productName = "Lachlan MacWarden";
 			productReference = 18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */;
 			productType = "com.apple.product-type.application";
 		};
@@ -142,10 +142,10 @@
 			fileSystemSynchronizedGroups = (
 				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
 			);
-			name = "Link MacWardenTests";
+			name = "Lachlan MacWardenTests";
 			packageProductDependencies = (
 			);
-			productName = "Link MacWardenTests";
+			productName = "Lachlan MacWardenTests";
 			productReference = 18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
@@ -165,10 +165,10 @@
 			fileSystemSynchronizedGroups = (
 				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
 			);
-			name = "Link MacWardenUITests";
+			name = "Lachlan MacWardenUITests";
 			packageProductDependencies = (
 			);
-			productName = "Link MacWardenUITests";
+			productName = "Lachlan MacWardenUITests";
 			productReference = 18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
@@ -195,7 +195,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Link MacWarden" */;
+			buildConfigurationList = 18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Lachlan MacWarden" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
