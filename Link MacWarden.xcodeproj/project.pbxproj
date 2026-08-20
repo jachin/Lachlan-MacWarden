@@ -1,0 +1,578 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		18A9A2D13036A7BC00A4BA21 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 18A9A2B93036A7BB00A4BA21 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 18A9A2C03036A7BB00A4BA21;
+			remoteInfo = "Link MacWarden";
+		};
+		18A9A2DB3036A7BC00A4BA21 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 18A9A2B93036A7BB00A4BA21 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 18A9A2C03036A7BB00A4BA21;
+			remoteInfo = "Link MacWarden";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Link MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		18A9A2C33036A7BB00A4BA21 /* Link MacWarden */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Link MacWarden";
+			sourceTree = "<group>";
+		};
+		18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Link MacWardenTests";
+			sourceTree = "<group>";
+		};
+		18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Link MacWardenUITests";
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		18A9A2BE3036A7BB00A4BA21 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2CD3036A7BC00A4BA21 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2D73036A7BC00A4BA21 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		18A9A2B83036A7BB00A4BA21 = {
+			isa = PBXGroup;
+			children = (
+				18A9A2C33036A7BB00A4BA21 /* Link MacWarden */,
+				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
+				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
+				18A9A2C23036A7BB00A4BA21 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		18A9A2C23036A7BB00A4BA21 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */,
+				18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */,
+				18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		18A9A2C03036A7BB00A4BA21 /* Link MacWarden */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWarden" */;
+			buildPhases = (
+				18A9A2BD3036A7BB00A4BA21 /* Sources */,
+				18A9A2BE3036A7BB00A4BA21 /* Frameworks */,
+				18A9A2BF3036A7BB00A4BA21 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				18A9A2C33036A7BB00A4BA21 /* Link MacWarden */,
+			);
+			name = "Link MacWarden";
+			packageProductDependencies = (
+			);
+			productName = "Link MacWarden";
+			productReference = 18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */;
+			productType = "com.apple.product-type.application";
+		};
+		18A9A2CF3036A7BC00A4BA21 /* Link MacWardenTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenTests" */;
+			buildPhases = (
+				18A9A2CC3036A7BC00A4BA21 /* Sources */,
+				18A9A2CD3036A7BC00A4BA21 /* Frameworks */,
+				18A9A2CE3036A7BC00A4BA21 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				18A9A2D23036A7BC00A4BA21 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
+			);
+			name = "Link MacWardenTests";
+			packageProductDependencies = (
+			);
+			productName = "Link MacWardenTests";
+			productReference = 18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		18A9A2D93036A7BC00A4BA21 /* Link MacWardenUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenUITests" */;
+			buildPhases = (
+				18A9A2D63036A7BC00A4BA21 /* Sources */,
+				18A9A2D73036A7BC00A4BA21 /* Frameworks */,
+				18A9A2D83036A7BC00A4BA21 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				18A9A2DC3036A7BC00A4BA21 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
+			);
+			name = "Link MacWardenUITests";
+			packageProductDependencies = (
+			);
+			productName = "Link MacWardenUITests";
+			productReference = 18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		18A9A2B93036A7BB00A4BA21 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					18A9A2C03036A7BB00A4BA21 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					18A9A2CF3036A7BC00A4BA21 = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = 18A9A2C03036A7BB00A4BA21;
+					};
+					18A9A2D93036A7BC00A4BA21 = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = 18A9A2C03036A7BB00A4BA21;
+					};
+				};
+			};
+			buildConfigurationList = 18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Link MacWarden" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 18A9A2B83036A7BB00A4BA21;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 18A9A2C23036A7BB00A4BA21 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				18A9A2C03036A7BB00A4BA21 /* Link MacWarden */,
+				18A9A2CF3036A7BC00A4BA21 /* Link MacWardenTests */,
+				18A9A2D93036A7BC00A4BA21 /* Link MacWardenUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		18A9A2BF3036A7BB00A4BA21 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2CE3036A7BC00A4BA21 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2D83036A7BC00A4BA21 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		18A9A2BD3036A7BB00A4BA21 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2CC3036A7BC00A4BA21 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18A9A2D63036A7BC00A4BA21 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		18A9A2D23036A7BC00A4BA21 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 18A9A2C03036A7BB00A4BA21 /* Link MacWarden */;
+			targetProxy = 18A9A2D13036A7BC00A4BA21 /* PBXContainerItemProxy */;
+		};
+		18A9A2DC3036A7BC00A4BA21 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 18A9A2C03036A7BB00A4BA21 /* Link MacWarden */;
+			targetProxy = 18A9A2DB3036A7BC00A4BA21 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		18A9A2E23036A7BC00A4BA21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		18A9A2E33036A7BC00A4BA21 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		18A9A2E53036A7BC00A4BA21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWarden";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		18A9A2E63036A7BC00A4BA21 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWarden";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		18A9A2E83036A7BC00A4BA21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWardenTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Link MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Link MacWarden";
+			};
+			name = Debug;
+		};
+		18A9A2E93036A7BC00A4BA21 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWardenTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Link MacWarden.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Link MacWarden";
+			};
+			name = Release;
+		};
+		18A9A2EB3036A7BC00A4BA21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWardenUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = "Link MacWarden";
+			};
+			name = Debug;
+		};
+		18A9A2EC3036A7BC00A4BA21 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = D7T38TVJ4L;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "us.rupe.Link-MacWardenUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = "Link MacWarden";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		18A9A2BC3036A7BB00A4BA21 /* Build configuration list for PBXProject "Link MacWarden" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18A9A2E23036A7BC00A4BA21 /* Debug */,
+				18A9A2E33036A7BC00A4BA21 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		18A9A2E43036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWarden" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18A9A2E53036A7BC00A4BA21 /* Debug */,
+				18A9A2E63036A7BC00A4BA21 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		18A9A2E73036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18A9A2E83036A7BC00A4BA21 /* Debug */,
+				18A9A2E93036A7BC00A4BA21 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		18A9A2EA3036A7BC00A4BA21 /* Build configuration list for PBXNativeTarget "Link MacWardenUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18A9A2EB3036A7BC00A4BA21 /* Debug */,
+				18A9A2EC3036A7BC00A4BA21 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 18A9A2B93036A7BB00A4BA21 /* Project object */;
+}
