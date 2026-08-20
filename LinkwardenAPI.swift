@@ -29,7 +29,7 @@ enum LinkwardenAPIError: LocalizedError {
     }
 }
 
-struct LinkwardenLink: Identifiable, Codable, Hashable {
+struct LinkwardenLink: Identifiable, Codable, Hashable, Sendable {
     let id: Int
     var name: String?
     var type: String?
@@ -72,7 +72,7 @@ struct LinkwardenLink: Identifiable, Codable, Hashable {
     }
 }
 
-struct LinkwardenCollection: Identifiable, Codable, Hashable {
+struct LinkwardenCollection: Identifiable, Codable, Hashable, Sendable {
     let id: Int
     var name: String
     var description: String?
@@ -97,12 +97,12 @@ struct LinkwardenCollection: Identifiable, Codable, Hashable {
         count?.links
     }
 
-    struct Count: Codable, Hashable {
+    struct Count: Codable, Hashable, Sendable {
         var links: Int?
     }
 }
 
-struct LinkwardenTag: Identifiable, Codable, Hashable {
+struct LinkwardenTag: Identifiable, Codable, Hashable, Sendable {
     let id: Int
     var name: String
     var ownerId: Int?
@@ -119,7 +119,7 @@ struct LinkwardenTag: Identifiable, Codable, Hashable {
         count?.links
     }
 
-    struct Count: Codable, Hashable {
+    struct Count: Codable, Hashable, Sendable {
         var links: Int?
     }
 }
@@ -227,6 +227,28 @@ struct LinkwardenAPIClient {
         return try await send(path: "/api/v1/search", queryItems: items, responseType: SearchResponse.self).page
     }
 
+    func allLinks(progress: ((Int, Bool) -> Void)? = nil) async throws -> [LinkwardenLink] {
+        var allLinks: [LinkwardenLink] = []
+        var cursor: Int?
+        var seenCursors: Set<Int> = []
+
+        repeat {
+            let page = try await searchLinks(query: "", cursor: cursor)
+            allLinks.append(contentsOf: page.links)
+
+            if let nextCursor = page.nextCursor, !seenCursors.contains(nextCursor) {
+                seenCursors.insert(nextCursor)
+                cursor = nextCursor
+                progress?(allLinks.count, true)
+            } else {
+                cursor = nil
+                progress?(allLinks.count, false)
+            }
+        } while cursor != nil
+
+        return allLinks
+    }
+
     func links(collectionId: Int? = nil, tagId: Int? = nil, query: String = "") async throws -> [LinkwardenLink] {
         var items: [URLQueryItem] = []
         if let collectionId {
@@ -250,8 +272,34 @@ struct LinkwardenAPIClient {
     }
 
     func tags() async throws -> [LinkwardenTag] {
-        let response = try await send(path: "/api/v1/tags", responseType: TagsResponse.self)
-        return response.tags
+        var allTags: [LinkwardenTag] = []
+        var cursor: Int?
+        var seenCursors: Set<Int> = []
+
+        repeat {
+            var queryItems: [URLQueryItem] = []
+            if let cursor {
+                queryItems.append(URLQueryItem(name: "cursor", value: String(cursor)))
+            }
+
+            let response = try await send(path: "/api/v1/tags", queryItems: queryItems, responseType: TagsResponse.self)
+            allTags.append(contentsOf: response.tags)
+
+            if let nextCursor = response.nextCursor, !seenCursors.contains(nextCursor) {
+                seenCursors.insert(nextCursor)
+                cursor = nextCursor
+            } else {
+                cursor = nil
+            }
+        } while cursor != nil
+
+        return allTags
+    }
+
+    func updateTag(id: Int, name: String) async throws -> LinkwardenTag {
+        let payload = UpdateTagRequest(name: name)
+        let response = try await send(path: "/api/v1/tags/\(id)", method: "PUT", body: payload, responseType: UpdateTagResponse.self)
+        return response.tag
     }
 
     func createLink(_ draft: NewLinkDraft) async throws -> LinkwardenLink {
@@ -292,6 +340,12 @@ struct LinkwardenAPIClient {
 
     func deleteCollection(id: Int) async throws -> DeletedCollection {
         let response = try await send(path: "/api/v1/collections/\(id)", method: "DELETE", responseType: ResponseEnvelope<DeletedCollection>.self)
+        return response.response
+    }
+
+    func deleteTags(ids: [Int]) async throws -> Int {
+        let payload = DeleteTagsRequest(tagIds: ids)
+        let response = try await send(path: "/api/v1/tags", method: "DELETE", body: payload, responseType: ResponseEnvelope<Int>.self)
         return response.response
     }
 
@@ -406,6 +460,10 @@ private struct TagsResponse: Decodable {
         data?.tags ?? response ?? []
     }
 
+    var nextCursor: Int? {
+        data?.nextCursor
+    }
+
     struct DataContainer: Decodable {
         var nextCursor: Int?
         var tags: [LinkwardenTag]
@@ -424,6 +482,18 @@ private struct UpdateLinkResponse: Decodable {
             link = envelope.response
         } else {
             link = try LinkwardenLink(from: decoder)
+        }
+    }
+}
+
+private struct UpdateTagResponse: Decodable {
+    var tag: LinkwardenTag
+
+    init(from decoder: Decoder) throws {
+        if let envelope = try? ResponseEnvelope<LinkwardenTag>(from: decoder) {
+            tag = envelope.response
+        } else {
+            tag = try LinkwardenTag(from: decoder)
         }
     }
 }
@@ -485,6 +555,14 @@ private struct UpdateLinkRequest: Encodable {
 
 private struct DeleteLinksRequest: Encodable {
     var linkIds: [Int]
+}
+
+private struct UpdateTagRequest: Encodable {
+    var name: String
+}
+
+private struct DeleteTagsRequest: Encodable {
+    var tagIds: [Int]
 }
 
 private struct DeleteLinksResponse: Decodable {

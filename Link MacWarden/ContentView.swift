@@ -89,9 +89,60 @@ private struct LinkwardenWorkspaceView: View {
         .sheet(isPresented: $store.isEmptyCollectionsToolPresented) {
             EmptyCollectionsToolView(store: store)
         }
+        .sheet(isPresented: $store.isTagManagerPresented) {
+            TagManagerView(store: store)
+        }
+        .sheet(isPresented: $store.isEmptyTagsToolPresented) {
+            EmptyTagsToolView(store: store)
+        }
+        .sheet(isPresented: $store.isTagMergeSuggestionsPresented) {
+            TagMergeSuggestionsToolView(store: store)
+        }
+        .sheet(isPresented: $store.isCollectionMergeSuggestionsPresented) {
+            CollectionMergeSuggestionsToolView(store: store)
+        }
+        .sheet(isPresented: $store.isLinkDeduplicationPresented) {
+            LinkDeduplicationToolView(store: store)
+        }
         .toolbar {
             ToolbarItemGroup {
                 Menu {
+                    Button {
+                        store.prepareTagManager()
+                    } label: {
+                        Label("Tag Manager", systemImage: "tag")
+                    }
+
+                    Divider()
+
+                    Button {
+                        store.prepareTagMergeSuggestionsTool()
+                    } label: {
+                        Label("Tag Merge Suggestions", systemImage: "tag")
+                    }
+
+                    Button {
+                        store.prepareCollectionMergeSuggestionsTool()
+                    } label: {
+                        Label("Collection Merge Suggestions", systemImage: "folder")
+                    }
+
+                    Divider()
+
+                    Button {
+                        store.prepareLinkDeduplicationTool()
+                    } label: {
+                        Label("Deduplicate Links", systemImage: "link.badge.plus")
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        store.prepareEmptyTagsTool()
+                    } label: {
+                        Label("Delete Empty Tags", systemImage: "tag.slash")
+                    }
+
                     Button(role: .destructive) {
                         store.prepareEmptyCollectionsTool()
                     } label: {
@@ -244,6 +295,921 @@ private struct LinkRowView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+private struct LinkDeduplicationToolView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            suggestionHeader(title: "Deduplicate Links", systemImage: "link.badge.plus")
+
+            switch store.linkDeduplicationStep {
+            case .scan:
+                scanStep
+            case .review:
+                reviewStep
+            case .finished:
+                finishedStep
+            }
+        }
+        .padding(24)
+        .frame(width: 680)
+        .frame(minHeight: 520)
+        .interactiveDismissDisabled(store.isScanningLinkDuplicates || store.isApplyingLinkDuplicateMerge)
+    }
+
+    private var scanStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Scan Links",
+                systemImage: "magnifyingglass",
+                description: Text("Find duplicate URLs and review each merge.")
+            )
+            if store.isScanningLinkDuplicates {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(
+                        value: Double(store.linkDeduplicationProgress),
+                        total: Double(max(store.linkDeduplicationProgressTotal, 1))
+                    )
+                    Text(linkDeduplicationProgressText)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelLinkDeduplicationTool()
+                }
+                .disabled(store.isScanningLinkDuplicates)
+                Spacer()
+                Button {
+                    Task { await store.scanLinkDuplicates() }
+                } label: {
+                    Label("Scan", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isScanningLinkDuplicates)
+            }
+        }
+    }
+
+    private var reviewStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let group = store.currentLinkDuplicateGroup {
+                Text("Duplicate \(store.currentLinkDuplicateGroupIndex + 1) of \(store.linkDuplicateGroups.count)")
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(group.normalizedURL)
+                        .font(.headline)
+                        .textSelection(.enabled)
+
+                    Text("Found \(group.links.count) duplicates. Removing \(group.linksToDeleteCount).")
+                        .foregroundStyle(.secondary)
+
+                    Picker("Category", selection: $store.linkDeduplicationCollectionID) {
+                        Text("Unorganized").tag(-1)
+                        ForEach(group.collectionOptions) { collection in
+                            Text(collection.name).tag(collection.id)
+                        }
+                    }
+
+                    if !group.tags.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("New Tags")
+                                .font(.headline)
+                            FlowLayout(spacing: 8) {
+                                ForEach(group.tags) { tag in
+                                    Label(tag.name, systemImage: "tag")
+                                        .font(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(.quaternary, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+
+                    List(group.links) { link in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(link.displayName)
+                                    .font(.headline)
+                                if group.keeper?.id == link.id {
+                                    Text("Keep")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            if let url = link.url {
+                                Text(url)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let collectionName = store.collectionName(for: link) {
+                                Label(collectionName, systemImage: "folder")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(minHeight: 160)
+                }
+            } else {
+                ContentUnavailableView("No Duplicates", systemImage: "checkmark.circle")
+            }
+
+            if store.isApplyingLinkDuplicateMerge {
+                ProgressView(value: Double(store.linkDeduplicationProgress), total: Double(max(store.linkDeduplicationProgressTotal, 1)))
+                Text(linkDeduplicationProgressText)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelLinkDeduplicationTool()
+                }
+                .disabled(store.isApplyingLinkDuplicateMerge)
+                Spacer()
+                Button {
+                    store.rejectCurrentLinkDuplicateGroup()
+                } label: {
+                    Label("Reject", systemImage: "xmark")
+                }
+                .disabled(store.isApplyingLinkDuplicateMerge)
+                Button {
+                    Task { await store.acceptCurrentLinkDuplicateGroup() }
+                } label: {
+                    Label("Accept", systemImage: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isApplyingLinkDuplicateMerge)
+            }
+        }
+    }
+
+    private var finishedStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Finished",
+                systemImage: "checkmark.circle",
+                description: Text("Merged \(store.acceptedLinkDuplicateGroups) groups. Deleted \(store.deletedDuplicateLinksCount) links. Rejected \(store.rejectedLinkDuplicateGroups).")
+            )
+            Spacer()
+            HStack {
+                Button("Rescan") {
+                    Task { await store.scanLinkDuplicates() }
+                }
+                Spacer()
+                Button("Done") {
+                    store.cancelLinkDeduplicationTool()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var linkDeduplicationProgressText: String {
+        if store.linkDeduplicationProgressLabel.isEmpty {
+            return "\(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) processed."
+        }
+
+        if store.isScanningLinkDuplicates {
+            return "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) links loaded."
+        }
+
+        return "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) processed."
+    }
+}
+
+private struct TagMergeSuggestionsToolView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            suggestionHeader(title: "Tag Merge Suggestions", systemImage: "tag")
+
+            switch store.tagMergeSuggestionsStep {
+            case .scan:
+                scanStep
+            case .review:
+                reviewStep
+            case .finished:
+                finishedStep
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
+        .frame(minHeight: 360)
+        .interactiveDismissDisabled(store.isScanningTagMergeSuggestions || store.isApplyingTagMergeSuggestion)
+    }
+
+    private var scanStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Scan Tags",
+                systemImage: "magnifyingglass",
+                description: Text("Find similar tag names and review each possible merge.")
+            )
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelTagMergeSuggestionsTool()
+                }
+                .disabled(store.isScanningTagMergeSuggestions)
+                Spacer()
+                Button {
+                    Task { await store.scanTagMergeSuggestions() }
+                } label: {
+                    if store.isScanningTagMergeSuggestions {
+                        ProgressView()
+                    } else {
+                        Label("Scan", systemImage: "magnifyingglass")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isScanningTagMergeSuggestions)
+            }
+        }
+    }
+
+    private var reviewStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let suggestion = store.currentTagMergeSuggestion {
+                Text("Suggestion \(store.currentTagMergeSuggestionIndex + 1) of \(store.tagMergeSuggestions.count)")
+                    .foregroundStyle(.secondary)
+
+                MergeSuggestionPairView(
+                    sourceName: "#\(suggestion.source.name)",
+                    sourceCount: suggestion.source.linkCount,
+                    targetName: "#\(suggestion.target.name)",
+                    targetCount: suggestion.target.linkCount,
+                    score: suggestion.score,
+                    sourceSystemImage: "tag",
+                    targetSystemImage: "tag"
+                )
+            } else {
+                ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
+            }
+
+            if store.isApplyingTagMergeSuggestion {
+                ProgressView(value: Double(store.tagMergeSuggestionProgress), total: Double(max(store.tagMergeSuggestionProgressTotal, 1)))
+                Text("\(store.tagMergeSuggestionProgress) of \(store.tagMergeSuggestionProgressTotal) processed.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelTagMergeSuggestionsTool()
+                }
+                .disabled(store.isApplyingTagMergeSuggestion)
+                Spacer()
+                Button {
+                    store.rejectCurrentTagMergeSuggestion()
+                } label: {
+                    Label("Reject", systemImage: "xmark")
+                }
+                .disabled(store.isApplyingTagMergeSuggestion)
+                Button {
+                    Task { await store.acceptCurrentTagMergeSuggestion() }
+                } label: {
+                    Label("Accept", systemImage: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isApplyingTagMergeSuggestion)
+            }
+        }
+    }
+
+    private var finishedStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Finished",
+                systemImage: "checkmark.circle",
+                description: Text("Accepted \(store.acceptedTagMergeSuggestions) suggestions. Rejected \(store.rejectedTagMergeSuggestions).")
+            )
+            Spacer()
+            HStack {
+                Button("Rescan") {
+                    Task { await store.scanTagMergeSuggestions() }
+                }
+                Spacer()
+                Button("Done") {
+                    store.cancelTagMergeSuggestionsTool()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+private struct CollectionMergeSuggestionsToolView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            suggestionHeader(title: "Collection Merge Suggestions", systemImage: "folder")
+
+            switch store.collectionMergeSuggestionsStep {
+            case .scan:
+                scanStep
+            case .review:
+                reviewStep
+            case .finished:
+                finishedStep
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
+        .frame(minHeight: 360)
+        .interactiveDismissDisabled(store.isScanningCollectionMergeSuggestions || store.isApplyingCollectionMergeSuggestion)
+    }
+
+    private var scanStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Scan Collections",
+                systemImage: "magnifyingglass",
+                description: Text("Find similar collection names and review each possible merge.")
+            )
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelCollectionMergeSuggestionsTool()
+                }
+                .disabled(store.isScanningCollectionMergeSuggestions)
+                Spacer()
+                Button {
+                    Task { await store.scanCollectionMergeSuggestions() }
+                } label: {
+                    if store.isScanningCollectionMergeSuggestions {
+                        ProgressView()
+                    } else {
+                        Label("Scan", systemImage: "magnifyingglass")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isScanningCollectionMergeSuggestions)
+            }
+        }
+    }
+
+    private var reviewStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let suggestion = store.currentCollectionMergeSuggestion {
+                Text("Suggestion \(store.currentCollectionMergeSuggestionIndex + 1) of \(store.collectionMergeSuggestions.count)")
+                    .foregroundStyle(.secondary)
+
+                MergeSuggestionPairView(
+                    sourceName: suggestion.source.name,
+                    sourceCount: suggestion.source.linkCount,
+                    targetName: suggestion.target.name,
+                    targetCount: suggestion.target.linkCount,
+                    score: suggestion.score,
+                    sourceSystemImage: suggestion.source.isPublic == true ? "folder.badge.person.crop" : "folder",
+                    targetSystemImage: suggestion.target.isPublic == true ? "folder.badge.person.crop" : "folder"
+                )
+            } else {
+                ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
+            }
+
+            if store.isApplyingCollectionMergeSuggestion {
+                ProgressView(value: Double(store.collectionMergeSuggestionProgress), total: Double(max(store.collectionMergeSuggestionProgressTotal, 1)))
+                Text("\(store.collectionMergeSuggestionProgress) of \(store.collectionMergeSuggestionProgressTotal) processed.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelCollectionMergeSuggestionsTool()
+                }
+                .disabled(store.isApplyingCollectionMergeSuggestion)
+                Spacer()
+                Button {
+                    store.rejectCurrentCollectionMergeSuggestion()
+                } label: {
+                    Label("Reject", systemImage: "xmark")
+                }
+                .disabled(store.isApplyingCollectionMergeSuggestion)
+                Button {
+                    Task { await store.acceptCurrentCollectionMergeSuggestion() }
+                } label: {
+                    Label("Accept", systemImage: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isApplyingCollectionMergeSuggestion)
+            }
+        }
+    }
+
+    private var finishedStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Finished",
+                systemImage: "checkmark.circle",
+                description: Text("Accepted \(store.acceptedCollectionMergeSuggestions) suggestions. Rejected \(store.rejectedCollectionMergeSuggestions).")
+            )
+            Spacer()
+            HStack {
+                Button("Rescan") {
+                    Task { await store.scanCollectionMergeSuggestions() }
+                }
+                Spacer()
+                Button("Done") {
+                    store.cancelCollectionMergeSuggestionsTool()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+private struct MergeSuggestionPairView: View {
+    var sourceName: String
+    var sourceCount: Int?
+    var targetName: String
+    var targetCount: Int?
+    var score: Double
+    var sourceSystemImage: String
+    var targetSystemImage: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            suggestionRow(title: "From", name: sourceName, count: sourceCount, systemImage: sourceSystemImage)
+            Image(systemName: "arrow.down")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            suggestionRow(title: "Into", name: targetName, count: targetCount, systemImage: targetSystemImage)
+
+            Text("\(Int((score * 100).rounded()))% match")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func suggestionRow(title: String, name: String, count: Int?, systemImage: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.tint)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(name)
+                    .font(.headline)
+            }
+            Spacer()
+            if let count {
+                Text(count, format: .number)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private func suggestionHeader(title: String, systemImage: String) -> some View {
+    HStack(spacing: 10) {
+        Image(systemName: systemImage)
+            .font(.title2)
+            .foregroundStyle(.tint)
+        Text(title)
+            .font(.title2.weight(.semibold))
+    }
+}
+
+private struct TagManagerView: View {
+    @Bindable var store: LinkwardenStore
+    @State private var tagSearchText = ""
+    @State private var isDeleteConfirmationPresented = false
+    @State private var isMergeConfirmationPresented = false
+
+    private var visibleTags: [LinkwardenTag] {
+        let query = tagSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return store.tags }
+        return store.tags.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    private var selectedDeleteCount: Int {
+        store.selectedTagManagerTagIDs.count
+    }
+
+    private var selectedMergeSourceCount: Int {
+        store.selectedTagManagerMergeSourceIDs.subtracting([store.tagManagerMergeTargetID]).count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+
+            Picker("Mode", selection: $store.tagManagerMode) {
+                ForEach(TagManagerMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.systemImage)
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(store.isTagManagerWorking)
+
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Search tags", text: $tagSearchText)
+                    .textFieldStyle(.plain)
+                if !tagSearchText.isEmpty {
+                    Button {
+                        tagSearchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Clear search")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .disabled(store.isTagManagerWorking)
+
+            Group {
+                switch store.tagManagerMode {
+                case .delete:
+                    deleteTagsView
+                case .merge:
+                    mergeTagsView
+                case .rename:
+                    renameTagView
+                }
+            }
+
+            if store.isTagManagerWorking {
+                ProgressView(value: Double(store.tagManagerProgress), total: Double(max(store.tagManagerProgressTotal, 1)))
+                Text("\(store.tagManagerProgress) of \(store.tagManagerProgressTotal) processed.")
+                    .foregroundStyle(.secondary)
+            }
+
+            if let summary = store.tagManagerSummary {
+                Label(summary, systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            footer
+        }
+        .padding(24)
+        .frame(width: 620, height: 520)
+        .interactiveDismissDisabled(store.isTagManagerWorking)
+        .confirmationDialog(
+            "Delete \(selectedDeleteCount) Tags?",
+            isPresented: $isDeleteConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Delete \(selectedDeleteCount)", role: .destructive) {
+                Task { await store.deleteSelectedTags() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Merge \(selectedMergeSourceCount) Tags?",
+            isPresented: $isMergeConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Merge \(selectedMergeSourceCount)", role: .destructive) {
+                Task { await store.mergeSelectedTags() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onChange(of: store.tagManagerRenameTagID) {
+            store.tagManagerRenameSelectionChanged()
+        }
+        .onChange(of: store.tagManagerMergeTargetID) {
+            store.selectedTagManagerMergeSourceIDs.remove(store.tagManagerMergeTargetID)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "tag")
+                .font(.title2)
+                .foregroundStyle(.tint)
+            Text("Tag Manager")
+                .font(.title2.weight(.semibold))
+        }
+    }
+
+    private var deleteTagsView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if store.tags.isEmpty {
+                ContentUnavailableView("No Tags", systemImage: "tag")
+            } else if visibleTags.isEmpty {
+                ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+            } else {
+                List(visibleTags) { tag in
+                    Toggle(isOn: deleteBinding(for: tag)) {
+                        tagRow(tag)
+                    }
+                }
+                .frame(minHeight: 240)
+            }
+        }
+    }
+
+    private var mergeTagsView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Target", selection: $store.tagManagerMergeTargetID) {
+                Text("Choose a tag").tag(-1)
+                ForEach(visibleTags) { tag in
+                    Text("#\(tag.name)").tag(tag.id)
+                }
+            }
+
+            if store.tags.isEmpty {
+                ContentUnavailableView("No Tags", systemImage: "tag")
+            } else if visibleTags.filter({ $0.id != store.tagManagerMergeTargetID }).isEmpty {
+                ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+            } else {
+                List(visibleTags.filter { $0.id != store.tagManagerMergeTargetID }) { tag in
+                    Toggle(isOn: mergeSourceBinding(for: tag)) {
+                        tagRow(tag)
+                    }
+                }
+                .frame(minHeight: 220)
+            }
+        }
+    }
+
+    private var renameTagView: some View {
+        Form {
+            Picker("Tag", selection: $store.tagManagerRenameTagID) {
+                Text("Choose a tag").tag(-1)
+                ForEach(visibleTags) { tag in
+                    Text("#\(tag.name)").tag(tag.id)
+                }
+            }
+
+            TextField("Name", text: $store.tagManagerRenameName)
+        }
+        .formStyle(.grouped)
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Cancel") {
+                store.cancelTagManager()
+            }
+            .disabled(store.isTagManagerWorking)
+
+            Spacer()
+
+            switch store.tagManagerMode {
+            case .delete:
+                Button(role: .destructive) {
+                    isDeleteConfirmationPresented = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selectedDeleteCount == 0 || store.isTagManagerWorking)
+            case .merge:
+                Button(role: .destructive) {
+                    isMergeConfirmationPresented = true
+                } label: {
+                    Label("Merge", systemImage: "arrow.triangle.merge")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.tagManagerMergeTargetID == -1 || selectedMergeSourceCount == 0 || store.isTagManagerWorking)
+            case .rename:
+                Button {
+                    Task { await store.renameTag() }
+                } label: {
+                    Label("Rename", systemImage: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.tagManagerRenameTagID == -1 || store.tagManagerRenameName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isTagManagerWorking)
+            }
+        }
+    }
+
+    private func tagRow(_ tag: LinkwardenTag) -> some View {
+        Label {
+            HStack {
+                Text(tag.name)
+                Spacer()
+                if let linkCount = tag.linkCount {
+                    Text(linkCount, format: .number)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } icon: {
+            Image(systemName: "tag")
+        }
+    }
+
+    private func deleteBinding(for tag: LinkwardenTag) -> Binding<Bool> {
+        Binding {
+            store.selectedTagManagerTagIDs.contains(tag.id)
+        } set: { isSelected in
+            if isSelected {
+                store.selectedTagManagerTagIDs.insert(tag.id)
+            } else {
+                store.selectedTagManagerTagIDs.remove(tag.id)
+            }
+        }
+    }
+
+    private func mergeSourceBinding(for tag: LinkwardenTag) -> Binding<Bool> {
+        Binding {
+            store.selectedTagManagerMergeSourceIDs.contains(tag.id)
+        } set: { isSelected in
+            if isSelected {
+                store.selectedTagManagerMergeSourceIDs.insert(tag.id)
+            } else {
+                store.selectedTagManagerMergeSourceIDs.remove(tag.id)
+            }
+        }
+    }
+}
+
+private struct EmptyTagsToolView: View {
+    @Bindable var store: LinkwardenStore
+
+    private var selectedCount: Int {
+        store.selectedEmptyTagIDs.count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+
+            switch store.emptyTagsStep {
+            case .scan:
+                scanStep
+            case .review:
+                reviewStep
+            case .confirm:
+                confirmStep
+            case .deleting:
+                deletingStep
+            case .finished:
+                finishedStep
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
+        .frame(minHeight: 360)
+        .interactiveDismissDisabled(store.isDeletingEmptyTags || store.isScanningEmptyTags)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "tag.slash")
+                .font(.title2)
+                .foregroundStyle(.tint)
+            Text("Delete Empty Tags")
+                .font(.title2.weight(.semibold))
+        }
+    }
+
+    private var scanStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Scan Tags",
+                systemImage: "magnifyingglass",
+                description: Text("Find tags with zero links before choosing what to delete.")
+            )
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelEmptyTagsTool()
+                }
+                .disabled(store.isScanningEmptyTags)
+                Spacer()
+                Button {
+                    Task { await store.scanEmptyTags() }
+                } label: {
+                    if store.isScanningEmptyTags {
+                        ProgressView()
+                    } else {
+                        Label("Scan", systemImage: "magnifyingglass")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isScanningEmptyTags)
+            }
+        }
+    }
+
+    private var reviewStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if store.emptyTagCandidates.isEmpty {
+                ContentUnavailableView("No Empty Tags", systemImage: "checkmark.circle")
+            } else {
+                Text("\(store.emptyTagCandidates.count) empty tags found.")
+                    .foregroundStyle(.secondary)
+
+                List(store.emptyTagCandidates) { tag in
+                    Toggle(isOn: binding(for: tag)) {
+                        Label(tag.name, systemImage: "tag")
+                    }
+                }
+                .frame(minHeight: 180)
+            }
+
+            Spacer()
+            HStack {
+                Button("Cancel") {
+                    store.cancelEmptyTagsTool()
+                }
+                Spacer()
+                Button("Rescan") {
+                    Task { await store.scanEmptyTags() }
+                }
+                .disabled(store.isScanningEmptyTags)
+                Button {
+                    store.confirmEmptyTagsDeletion()
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selectedCount == 0)
+            }
+        }
+    }
+
+    private var confirmStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Really Delete \(selectedCount) Tags?",
+                systemImage: "exclamationmark.triangle",
+                description: Text("This removes the selected empty tags from Linkwarden.")
+            )
+            Spacer()
+            HStack {
+                Button("Back") {
+                    store.emptyTagsStep = .review
+                }
+                Spacer()
+                Button(role: .destructive) {
+                    Task { await store.deleteSelectedEmptyTags() }
+                } label: {
+                    Label("Delete \(selectedCount)", systemImage: "trash")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var deletingStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Deleting tags...")
+                .font(.headline)
+            ProgressView(
+                value: Double(store.emptyTagsDeleteProgress),
+                total: Double(max(store.emptyTagsDeleteTotal, 1))
+            )
+            Text("\(store.emptyTagsDeleteProgress) of \(store.emptyTagsDeleteTotal) processed.")
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+
+    private var finishedStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ContentUnavailableView(
+                "Finished",
+                systemImage: "checkmark.circle",
+                description: Text("\(store.emptyTagsDeletedCount) tags were deleted.")
+            )
+            Spacer()
+            HStack {
+                Spacer()
+                Button("Done") {
+                    store.cancelEmptyTagsTool()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func binding(for tag: LinkwardenTag) -> Binding<Bool> {
+        Binding {
+            store.selectedEmptyTagIDs.contains(tag.id)
+        } set: { isSelected in
+            if isSelected {
+                store.selectedEmptyTagIDs.insert(tag.id)
+            } else {
+                store.selectedEmptyTagIDs.remove(tag.id)
+            }
+        }
     }
 }
 
