@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		18A9A2EE3036A91800A4BA21 /* LinkwardenAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */; };
+		18A9A2F03036A91C00A4BA21 /* LinkwardenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		18A9A2D13036A7BC00A4BA21 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -27,6 +32,8 @@
 		18A9A2C13036A7BB00A4BA21 /* Link MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Link MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2D03036A7BC00A4BA21 /* Link MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2DA3036A7BC00A4BA21 /* Link MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Link MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenAPI.swift; sourceTree = "<group>"; };
+		18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -79,6 +86,8 @@
 				18A9A2D33036A7BC00A4BA21 /* Link MacWardenTests */,
 				18A9A2DD3036A7BC00A4BA21 /* Link MacWardenUITests */,
 				18A9A2C23036A7BB00A4BA21 /* Products */,
+				18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */,
+				18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -236,6 +245,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				18A9A2F03036A91C00A4BA21 /* LinkwardenStore.swift in Sources */,
+				18A9A2EE3036A91800A4BA21 /* LinkwardenAPI.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -400,7 +411,17 @@
 				DEVELOPMENT_TEAM = D7T38TVJ4L;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -432,7 +453,17 @@
 				DEVELOPMENT_TEAM = D7T38TVJ4L;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
