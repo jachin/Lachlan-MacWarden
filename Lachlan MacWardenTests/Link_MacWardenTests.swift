@@ -533,6 +533,24 @@ struct Lachlan_MacWardenTests {
 
         #expect(groups.isEmpty)
     }
+
+    @Test func linkDuplicateFinderReportsAnalysisProgress() async {
+        var progressUpdates: [(analyzedLinks: Int, totalLinks: Int)] = []
+        _ = await LinkDuplicateFinder.groups(
+            in: [
+                testLink(id: 1, url: "https://example.com/one", collection: nil, tags: []),
+                testLink(id: 2, url: "https://example.com/two", collection: nil, tags: []),
+                testLink(id: 3, url: "https://example.com/two?utm_source=newsletter", collection: nil, tags: [])
+            ],
+            collections: [],
+            tags: []
+        ) { analyzedLinks, totalLinks in
+            progressUpdates.append((analyzedLinks, totalLinks))
+        }
+
+        #expect(progressUpdates.last?.analyzedLinks == 6)
+        #expect(progressUpdates.last?.totalLinks == 6)
+    }
 }
 
 private enum TestAPIError: Error {

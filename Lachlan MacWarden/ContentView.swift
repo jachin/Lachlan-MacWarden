@@ -328,13 +328,30 @@ private struct LinkDeduplicationToolView: View {
                 description: Text("Find duplicate URLs and review each merge.")
             )
             if store.isScanningLinkDuplicates {
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(
-                        value: Double(store.linkDeduplicationProgress),
-                        total: Double(max(store.linkDeduplicationProgressTotal, 1))
-                    )
-                    Text(linkDeduplicationProgressText)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("1. Load Links")
+                            .font(.headline)
+                        ProgressView(
+                            value: Double(store.linkDeduplicationLoadProgress),
+                            total: Double(max(store.linkDeduplicationLoadProgressTotal, 1))
+                        )
+                        Text(linkDeduplicationLoadProgressText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("2. Analyze Links")
+                            .font(.headline)
+                        ProgressView(
+                            value: Double(store.linkDeduplicationAnalysisProgress),
+                            total: Double(max(store.linkDeduplicationAnalysisProgressTotal, 1))
+                        )
+                        Text(linkDeduplicationAnalysisProgressText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer()
@@ -378,17 +395,27 @@ private struct LinkDeduplicationToolView: View {
 
                     if !group.tags.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("New Tags")
-                                .font(.headline)
-                            FlowLayout(spacing: 8) {
-                                ForEach(group.tags) { tag in
-                                    Label(tag.name, systemImage: "tag")
-                                        .font(.caption)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(.quaternary, in: Capsule())
-                                }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("New Tags")
+                                    .font(.headline)
+                                Text("\(group.tags.count) total")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
+
+                            ScrollView {
+                                FlowLayout(spacing: 8) {
+                                    ForEach(group.tags) { tag in
+                                        Label(tag.name, systemImage: "tag")
+                                            .font(.caption)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(.quaternary, in: Capsule())
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .frame(maxHeight: 120)
                         }
                     }
 
@@ -472,13 +499,21 @@ private struct LinkDeduplicationToolView: View {
         }
     }
 
+    private var linkDeduplicationLoadProgressText: String {
+        "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationLoadProgress) of \(store.linkDeduplicationLoadProgressTotal) links loaded."
+    }
+
+    private var linkDeduplicationAnalysisProgressText: String {
+        guard store.linkDeduplicationAnalysisProgressTotal > 0 else {
+            return "Waiting for links to finish loading."
+        }
+
+        return "\(store.linkDeduplicationAnalysisProgress) of \(store.linkDeduplicationAnalysisProgressTotal) analysis steps complete."
+    }
+
     private var linkDeduplicationProgressText: String {
         if store.linkDeduplicationProgressLabel.isEmpty {
             return "\(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) processed."
-        }
-
-        if store.isScanningLinkDuplicates {
-            return "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) links loaded."
         }
 
         return "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) processed."

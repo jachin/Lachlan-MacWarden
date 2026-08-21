@@ -73,6 +73,10 @@ final class LinkwardenStore {
     var linkDuplicateGroups: [LinkDuplicateGroup] = []
     var currentLinkDuplicateGroupIndex = 0
         var linkDeduplicationCollectionID = -1
+        var linkDeduplicationLoadProgress = 0
+        var linkDeduplicationLoadProgressTotal = 0
+        var linkDeduplicationAnalysisProgress = 0
+        var linkDeduplicationAnalysisProgressTotal = 0
         var linkDeduplicationProgress = 0
         var linkDeduplicationProgressTotal = 0
         var linkDeduplicationProgressLabel = ""
@@ -717,6 +721,10 @@ final class LinkwardenStore {
         linkDuplicateGroups = []
         currentLinkDuplicateGroupIndex = 0
         linkDeduplicationCollectionID = -1
+        linkDeduplicationLoadProgress = 0
+        linkDeduplicationLoadProgressTotal = 0
+        linkDeduplicationAnalysisProgress = 0
+        linkDeduplicationAnalysisProgressTotal = 0
         linkDeduplicationProgress = 0
         linkDeduplicationProgressTotal = 0
         linkDeduplicationProgressLabel = ""
@@ -733,8 +741,12 @@ final class LinkwardenStore {
         }
 
         isScanningLinkDuplicates = true
+        linkDeduplicationLoadProgress = 0
+        linkDeduplicationLoadProgressTotal = max(estimatedLinkTotal(in: collections), 1)
+        linkDeduplicationAnalysisProgress = 0
+        linkDeduplicationAnalysisProgressTotal = 0
         linkDeduplicationProgress = 0
-        linkDeduplicationProgressTotal = max(estimatedLinkTotal(in: collections), 1)
+        linkDeduplicationProgressTotal = 0
         linkDeduplicationProgressLabel = "Loading link counts..."
         defer { isScanningLinkDuplicates = false }
 
@@ -742,8 +754,8 @@ final class LinkwardenStore {
             collections = try await client.collections()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             let estimatedTotal = max(estimatedLinkTotal(in: collections), 1)
-            linkDeduplicationProgress = 0
-            linkDeduplicationProgressTotal = estimatedTotal
+            linkDeduplicationLoadProgress = 0
+            linkDeduplicationLoadProgressTotal = estimatedTotal
             linkDeduplicationProgressLabel = "Loading tags..."
 
             tags = try await client.tags()
@@ -752,21 +764,23 @@ final class LinkwardenStore {
 
             let allLinks = try await client.allLinks { loadedLinks, hasMore in
                 let adjustedTotal = max(estimatedTotal, loadedLinks + (hasMore ? 1 : 0), 1)
-                self.linkDeduplicationProgress = loadedLinks
-                self.linkDeduplicationProgressTotal = adjustedTotal
+                self.linkDeduplicationLoadProgress = loadedLinks
+                self.linkDeduplicationLoadProgressTotal = adjustedTotal
                 self.linkDeduplicationProgressLabel = "Loaded \(loadedLinks) links."
             }
 
-            linkDeduplicationProgress = allLinks.count
-            linkDeduplicationProgressTotal = max(estimatedTotal, allLinks.count, 1)
-            linkDeduplicationProgressLabel = "Analyzing \(allLinks.count) links..."
-            let scannedCollections = collections
-            let scannedTags = tags
-            let duplicateGroups = await Task.detached(priority: .userInitiated) {
-                LinkDuplicateFinder.groups(in: allLinks, collections: scannedCollections, tags: scannedTags)
-            }.value
+            linkDeduplicationLoadProgress = allLinks.count
+            linkDeduplicationLoadProgressTotal = max(linkDeduplicationLoadProgressTotal, allLinks.count, 1)
+            linkDeduplicationAnalysisProgress = 0
+            linkDeduplicationAnalysisProgressTotal = max(allLinks.count * 2, 1)
+            linkDeduplicationProgressLabel = "Analyzing links..."
+            let duplicateGroups = await LinkDuplicateFinder.groups(in: allLinks, collections: collections, tags: tags) { analyzedWork, totalWork in
+                self.linkDeduplicationAnalysisProgress = analyzedWork
+                self.linkDeduplicationAnalysisProgressTotal = max(totalWork, 1)
+                self.linkDeduplicationProgressLabel = "Analyzing links..."
+            }
             linkDuplicateGroups = duplicateGroups
-            linkDeduplicationProgress = linkDeduplicationProgressTotal
+            linkDeduplicationAnalysisProgress = linkDeduplicationAnalysisProgressTotal
             linkDeduplicationProgressLabel = "Found \(linkDuplicateGroups.count) duplicate groups."
             currentLinkDuplicateGroupIndex = 0
             applyCurrentLinkDuplicateDefaultCollection()
@@ -1106,43 +1120,105 @@ enum LinkDuplicateFinder {
         collections: [LinkwardenCollection],
         tags: [LinkwardenTag]
     ) -> [LinkDuplicateGroup] {
-        let collectionByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
         let groupedLinks = Dictionary(grouping: links.compactMap { link -> (String, LinkwardenLink)? in
             guard let normalizedURL = normalizedURL(link.url) else { return nil }
             return (normalizedURL, link)
         }, by: \.0)
 
-        return groupedLinks.values
-            .compactMap { entries -> LinkDuplicateGroup? in
-                let duplicateLinks = entries.map(\.1).sorted { $0.id < $1.id }
-                guard duplicateLinks.count > 1, let normalizedURL = entries.first?.0 else { return nil }
+        return groups(from: groupedLinks, collections: collections, tags: tags)
+    }
 
-                let collectionOptions = duplicateLinks
-                    .compactMap { link -> LinkwardenCollection? in
-                        if let collection = link.collection {
-                            return collection
-                        }
-                        guard let collectionId = link.collectionId else { return nil }
-                        return collectionByID[collectionId]
-                    }
-                    .uniqueByID()
-                    .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                let mergedTags = mergedTags(for: duplicateLinks, collections: collections, tags: tags)
+    nonisolated static func groups(
+        in links: [LinkwardenLink],
+        collections: [LinkwardenCollection],
+        tags: [LinkwardenTag],
+        progress: @MainActor (Int, Int) -> Void
+    ) async -> [LinkDuplicateGroup] {
+        var normalizedLinks: [(String, LinkwardenLink)] = []
+        let analysisWorkTotal = max(links.count * 2, 1)
+        let progressInterval = max(links.count / 100, 1)
 
-                return LinkDuplicateGroup(
-                    normalizedURL: normalizedURL,
-                    links: duplicateLinks,
-                    collectionOptions: collectionOptions,
-                    defaultCollection: defaultCollection(for: duplicateLinks, collectionOptions: collectionOptions),
-                    tags: mergedTags
-                )
+        for (index, link) in links.enumerated() {
+            if let normalizedURL = normalizedURL(link.url) {
+                normalizedLinks.append((normalizedURL, link))
             }
-            .sorted {
-                if $0.links.count == $1.links.count {
-                    return $0.normalizedURL < $1.normalizedURL
+
+            let analyzedLinks = index + 1
+            if analyzedLinks == links.count || analyzedLinks.isMultiple(of: progressInterval) {
+                await progress(analyzedLinks, analysisWorkTotal)
+                await Task.yield()
+            }
+        }
+
+        let groupedLinks = Dictionary(grouping: normalizedLinks, by: \.0)
+        let collectionByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
+        let groupProgressInterval = max(groupedLinks.count / 100, 1)
+        var duplicateGroups: [LinkDuplicateGroup] = []
+
+        for (index, entries) in groupedLinks.values.enumerated() {
+            if let group = group(from: entries, collectionByID: collectionByID, collections: collections, tags: tags) {
+                duplicateGroups.append(group)
+            }
+
+            let analyzedGroups = index + 1
+            if analyzedGroups == groupedLinks.count || analyzedGroups.isMultiple(of: groupProgressInterval) {
+                await progress(min(links.count + analyzedGroups, analysisWorkTotal), analysisWorkTotal)
+                await Task.yield()
+            }
+        }
+
+        await progress(analysisWorkTotal, analysisWorkTotal)
+        return sorted(duplicateGroups)
+    }
+
+    nonisolated private static func groups(
+        from groupedLinks: [String: [(String, LinkwardenLink)]],
+        collections: [LinkwardenCollection],
+        tags: [LinkwardenTag]
+    ) -> [LinkDuplicateGroup] {
+        let collectionByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
+        return sorted(groupedLinks.values.compactMap { entries in
+            group(from: entries, collectionByID: collectionByID, collections: collections, tags: tags)
+        })
+    }
+
+    nonisolated private static func group(
+        from entries: [(String, LinkwardenLink)],
+        collectionByID: [Int: LinkwardenCollection],
+        collections: [LinkwardenCollection],
+        tags: [LinkwardenTag]
+    ) -> LinkDuplicateGroup? {
+        let duplicateLinks = entries.map(\.1).sorted { $0.id < $1.id }
+        guard duplicateLinks.count > 1, let normalizedURL = entries.first?.0 else { return nil }
+
+        let collectionOptions = duplicateLinks
+            .compactMap { link -> LinkwardenCollection? in
+                if let collection = link.collection {
+                    return collection
                 }
-                return $0.links.count > $1.links.count
+                guard let collectionId = link.collectionId else { return nil }
+                return collectionByID[collectionId]
             }
+            .uniqueByID()
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let mergedTags = mergedTags(for: duplicateLinks, collections: collections, tags: tags)
+
+        return LinkDuplicateGroup(
+            normalizedURL: normalizedURL,
+            links: duplicateLinks,
+            collectionOptions: collectionOptions,
+            defaultCollection: defaultCollection(for: duplicateLinks, collectionOptions: collectionOptions),
+            tags: mergedTags
+        )
+    }
+
+    nonisolated private static func sorted(_ groups: [LinkDuplicateGroup]) -> [LinkDuplicateGroup] {
+        groups.sorted {
+            if $0.links.count == $1.links.count {
+                return $0.normalizedURL < $1.normalizedURL
+            }
+            return $0.links.count > $1.links.count
+        }
     }
 
     nonisolated static func normalizedURL(_ value: String?) -> String? {
