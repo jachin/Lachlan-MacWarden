@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var store = LinkwardenStore()
+    @State private var store: LinkwardenStore
+
+    init(store: LinkwardenStore) {
+        _store = State(initialValue: store)
+    }
 
     var body: some View {
         Group {
@@ -134,6 +138,7 @@ private struct LinkwardenWorkspaceView: View {
                     } label: {
                         Label("Deduplicate Links", systemImage: "link.badge.plus")
                     }
+                    .accessibilityIdentifier("deduplicateLinksButton")
 
                     Divider()
 
@@ -151,6 +156,7 @@ private struct LinkwardenWorkspaceView: View {
                 } label: {
                     Label("Tools", systemImage: "wrench.and.screwdriver")
                 }
+                .accessibilityIdentifier("toolsMenu")
 
                 Button {
                     Task { await store.refreshAll() }
@@ -300,6 +306,9 @@ private struct LinkRowView: View {
 
 private struct LinkDeduplicationToolView: View {
     @Bindable var store: LinkwardenStore
+    @State private var tagContentHeight: CGFloat = 32
+
+    private let maximumTagListHeight: CGFloat = 120
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -316,17 +325,12 @@ private struct LinkDeduplicationToolView: View {
         }
         .padding(24)
         .frame(width: 680)
-        .frame(minHeight: 520)
+        .frame(minHeight: 520, maxHeight: 760)
         .interactiveDismissDisabled(store.isScanningLinkDuplicates || store.isApplyingLinkDuplicateMerge)
     }
 
     private var scanStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ContentUnavailableView(
-                "Scan Links",
-                systemImage: "magnifyingglass",
-                description: Text("Find duplicate URLs and review each merge.")
-            )
+        VStack(spacing: 16) {
             if store.isScanningLinkDuplicates {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -353,8 +357,16 @@ private struct LinkDeduplicationToolView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ContentUnavailableView(
+                    "Scan Links",
+                    systemImage: "magnifyingglass",
+                    description: Text("Find duplicate URLs and review each merge.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
-            Spacer()
+
             HStack {
                 Button("Cancel") {
                     store.cancelLinkDeduplicationTool()
@@ -366,6 +378,7 @@ private struct LinkDeduplicationToolView: View {
                 } label: {
                     Label("Scan", systemImage: "magnifyingglass")
                 }
+                .accessibilityIdentifier("scanDuplicateLinksButton")
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isScanningLinkDuplicates)
             }
@@ -374,14 +387,47 @@ private struct LinkDeduplicationToolView: View {
 
     private var reviewStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let group = store.currentLinkDuplicateGroup {
+            if store.isApplyingLinkDuplicateMerge {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(store.linkDeduplicationActionTitle)
+                            .font(.headline)
+                        ProgressView(
+                            value: Double(store.linkDeduplicationProgress),
+                            total: Double(max(store.linkDeduplicationProgressTotal, 1))
+                        )
+                        Text(linkDeduplicationProgressText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Refresh Links")
+                            .font(.headline)
+                        ProgressView(
+                            value: Double(store.linkDeduplicationRefreshProgress),
+                            total: Double(max(store.linkDeduplicationRefreshProgressTotal, 1))
+                        )
+                        Text(linkDeduplicationRefreshProgressText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: 420, maxHeight: .infinity, alignment: .center)
+            } else if let group = store.currentLinkDuplicateGroup {
                 Text("Duplicate \(store.currentLinkDuplicateGroupIndex + 1) of \(store.linkDuplicateGroups.count)")
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(group.normalizedURL)
-                        .font(.headline)
-                        .textSelection(.enabled)
+                    if let url = URL(string: group.normalizedURL) {
+                        Link(group.normalizedURL, destination: url)
+                            .font(.headline)
+                            .textSelection(.enabled)
+                    } else {
+                        Text(group.normalizedURL)
+                            .font(.headline)
+                            .textSelection(.enabled)
+                    }
 
                     Text("Found \(group.links.count) duplicates. Removing \(group.linksToDeleteCount).")
                         .foregroundStyle(.secondary)
@@ -394,15 +440,7 @@ private struct LinkDeduplicationToolView: View {
                     }
 
                     if !group.tags.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text("New Tags")
-                                    .font(.headline)
-                                Text("\(group.tags.count) total")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-
+                        GroupBox {
                             ScrollView {
                                 FlowLayout(spacing: 8) {
                                     ForEach(group.tags) { tag in
@@ -414,44 +452,76 @@ private struct LinkDeduplicationToolView: View {
                                     }
                                 }
                                 .padding(.vertical, 4)
-                            }
-                            .frame(maxHeight: 120)
-                        }
-                    }
-
-                    List(group.links) { link in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(link.displayName)
-                                    .font(.headline)
-                                if group.keeper?.id == link.id {
-                                    Text("Keep")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                .background {
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: TagContentHeightPreferenceKey.self,
+                                            value: proxy.size.height
+                                        )
+                                    }
                                 }
                             }
-                            if let url = link.url {
-                                Text(url)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                            .frame(height: min(max(tagContentHeight, 32), maximumTagListHeight))
+                            .scrollDisabled(tagContentHeight <= maximumTagListHeight)
+                            .scrollIndicators(
+                                tagContentHeight > maximumTagListHeight ? .visible : .hidden,
+                                axes: .vertical
+                            )
+                            .onPreferenceChange(TagContentHeightPreferenceKey.self) { height in
+                                tagContentHeight = height
                             }
-                            if let collectionName = store.collectionName(for: link) {
-                                Label(collectionName, systemImage: "folder")
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("New Tags")
+                                    .font(.headline)
+                                Text("\(group.tags.count) total")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(minHeight: 160)
+
+                    GroupBox("Duplicate Links") {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(group.links) { link in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(link.displayName)
+                                            .font(.headline)
+                                        if group.keeper?.id == link.id {
+                                            Text("Keep")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    if let url = link.url {
+                                        Text(url)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if let collectionName = store.collectionName(for: link) {
+                                        Label(collectionName, systemImage: "folder")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 8)
+
+                                Divider()
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .frame(minHeight: 160, maxHeight: .infinity)
+                    .scrollIndicators(.visible, axes: .vertical)
                 }
             } else {
                 ContentUnavailableView("No Duplicates", systemImage: "checkmark.circle")
-            }
-
-            if store.isApplyingLinkDuplicateMerge {
-                ProgressView(value: Double(store.linkDeduplicationProgress), total: Double(max(store.linkDeduplicationProgressTotal, 1)))
-                Text(linkDeduplicationProgressText)
-                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
 
             Spacer()
@@ -460,18 +530,29 @@ private struct LinkDeduplicationToolView: View {
                     store.cancelLinkDeduplicationTool()
                 }
                 .disabled(store.isApplyingLinkDuplicateMerge)
+                Button(role: .destructive) {
+                    Task { await store.deleteCurrentLinkDuplicateGroup() }
+                } label: {
+                    Label("Delete All", systemImage: "trash")
+                }
+                .accessibilityIdentifier("deleteAllDuplicateLinksButton")
+                .keyboardShortcut("d", modifiers: .command)
+                .disabled(store.isApplyingLinkDuplicateMerge)
                 Spacer()
                 Button {
                     store.rejectCurrentLinkDuplicateGroup()
                 } label: {
                     Label("Reject", systemImage: "xmark")
                 }
+                .keyboardShortcut(".", modifiers: .command)
                 .disabled(store.isApplyingLinkDuplicateMerge)
                 Button {
                     Task { await store.acceptCurrentLinkDuplicateGroup() }
                 } label: {
                     Label("Accept", systemImage: "checkmark")
                 }
+                .accessibilityIdentifier("acceptDuplicateLinksButton")
+                .keyboardShortcut(.return, modifiers: [])
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isApplyingLinkDuplicateMerge)
             }
@@ -483,8 +564,9 @@ private struct LinkDeduplicationToolView: View {
             ContentUnavailableView(
                 "Finished",
                 systemImage: "checkmark.circle",
-                description: Text("Merged \(store.acceptedLinkDuplicateGroups) groups. Deleted \(store.deletedDuplicateLinksCount) links. Rejected \(store.rejectedLinkDuplicateGroups).")
+                description: Text("Merged \(store.acceptedLinkDuplicateGroups) groups. Deleted \(store.deletedDuplicateLinksCount) links across \(store.deletedLinkDuplicateGroups) groups. Rejected \(store.rejectedLinkDuplicateGroups).")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Button("Rescan") {
@@ -518,6 +600,22 @@ private struct LinkDeduplicationToolView: View {
 
         return "\(store.linkDeduplicationProgressLabel) \(store.linkDeduplicationProgress) of \(store.linkDeduplicationProgressTotal) processed."
     }
+
+    private var linkDeduplicationRefreshProgressText: String {
+        if store.linkDeduplicationRefreshProgressLabel.isEmpty {
+            return "\(store.linkDeduplicationRefreshProgress) of \(store.linkDeduplicationRefreshProgressTotal) refresh steps complete."
+        }
+
+        return "\(store.linkDeduplicationRefreshProgressLabel) \(store.linkDeduplicationRefreshProgress) of \(store.linkDeduplicationRefreshProgressTotal) refresh steps complete."
+    }
+}
+
+private struct TagContentHeightPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
 }
 
 private struct TagMergeSuggestionsToolView: View {
@@ -543,13 +641,13 @@ private struct TagMergeSuggestionsToolView: View {
     }
 
     private var scanStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 16) {
             ContentUnavailableView(
                 "Scan Tags",
                 systemImage: "magnifyingglass",
                 description: Text("Find similar tag names and review each possible merge.")
             )
-            Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             HStack {
                 Button("Cancel") {
                     store.cancelTagMergeSuggestionsTool()
@@ -588,6 +686,7 @@ private struct TagMergeSuggestionsToolView: View {
                 )
             } else {
                 ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
 
             if store.isApplyingTagMergeSuggestion {
@@ -608,12 +707,14 @@ private struct TagMergeSuggestionsToolView: View {
                 } label: {
                     Label("Reject", systemImage: "xmark")
                 }
+                .keyboardShortcut(".", modifiers: .command)
                 .disabled(store.isApplyingTagMergeSuggestion)
                 Button {
                     Task { await store.acceptCurrentTagMergeSuggestion() }
                 } label: {
                     Label("Accept", systemImage: "checkmark")
                 }
+                .keyboardShortcut(.return, modifiers: [])
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isApplyingTagMergeSuggestion)
             }
@@ -627,6 +728,7 @@ private struct TagMergeSuggestionsToolView: View {
                 systemImage: "checkmark.circle",
                 description: Text("Accepted \(store.acceptedTagMergeSuggestions) suggestions. Rejected \(store.rejectedTagMergeSuggestions).")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Button("Rescan") {
@@ -665,13 +767,13 @@ private struct CollectionMergeSuggestionsToolView: View {
     }
 
     private var scanStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 16) {
             ContentUnavailableView(
                 "Scan Collections",
                 systemImage: "magnifyingglass",
                 description: Text("Find similar collection names and review each possible merge.")
             )
-            Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             HStack {
                 Button("Cancel") {
                     store.cancelCollectionMergeSuggestionsTool()
@@ -710,6 +812,7 @@ private struct CollectionMergeSuggestionsToolView: View {
                 )
             } else {
                 ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
 
             if store.isApplyingCollectionMergeSuggestion {
@@ -730,12 +833,14 @@ private struct CollectionMergeSuggestionsToolView: View {
                 } label: {
                     Label("Reject", systemImage: "xmark")
                 }
+                .keyboardShortcut(".", modifiers: .command)
                 .disabled(store.isApplyingCollectionMergeSuggestion)
                 Button {
                     Task { await store.acceptCurrentCollectionMergeSuggestion() }
                 } label: {
                     Label("Accept", systemImage: "checkmark")
                 }
+                .keyboardShortcut(.return, modifiers: [])
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isApplyingCollectionMergeSuggestion)
             }
@@ -749,6 +854,7 @@ private struct CollectionMergeSuggestionsToolView: View {
                 systemImage: "checkmark.circle",
                 description: Text("Accepted \(store.acceptedCollectionMergeSuggestions) suggestions. Rejected \(store.rejectedCollectionMergeSuggestions).")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Button("Rescan") {
@@ -1115,13 +1221,13 @@ private struct EmptyTagsToolView: View {
     }
 
     private var scanStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 16) {
             ContentUnavailableView(
                 "Scan Tags",
                 systemImage: "magnifyingglass",
                 description: Text("Find tags with zero links before choosing what to delete.")
             )
-            Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             HStack {
                 Button("Cancel") {
                     store.cancelEmptyTagsTool()
@@ -1147,6 +1253,7 @@ private struct EmptyTagsToolView: View {
         VStack(alignment: .leading, spacing: 14) {
             if store.emptyTagCandidates.isEmpty {
                 ContentUnavailableView("No Empty Tags", systemImage: "checkmark.circle")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
                 Text("\(store.emptyTagCandidates.count) empty tags found.")
                     .foregroundStyle(.secondary)
@@ -1187,6 +1294,7 @@ private struct EmptyTagsToolView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("This removes the selected empty tags from Linkwarden.")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Button("Back") {
@@ -1213,8 +1321,9 @@ private struct EmptyTagsToolView: View {
             )
             Text("\(store.emptyTagsDeleteProgress) of \(store.emptyTagsDeleteTotal) processed.")
                 .foregroundStyle(.secondary)
-            Spacer()
         }
+        .frame(maxWidth: 400)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var finishedStep: some View {
@@ -1224,6 +1333,7 @@ private struct EmptyTagsToolView: View {
                 systemImage: "checkmark.circle",
                 description: Text("\(store.emptyTagsDeletedCount) tags were deleted.")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Spacer()
@@ -1289,13 +1399,13 @@ private struct EmptyCollectionsToolView: View {
     }
 
     private var scanStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 16) {
             ContentUnavailableView(
                 "Scan Collections",
                 systemImage: "magnifyingglass",
                 description: Text("Find collections with zero links before choosing what to delete.")
             )
-            Spacer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             HStack {
                 Button("Cancel") {
                     store.cancelEmptyCollectionsTool()
@@ -1321,6 +1431,7 @@ private struct EmptyCollectionsToolView: View {
         VStack(alignment: .leading, spacing: 14) {
             if store.emptyCollectionCandidates.isEmpty {
                 ContentUnavailableView("No Empty Collections", systemImage: "checkmark.circle")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
                 Text("\(store.emptyCollectionCandidates.count) empty collections found.")
                     .foregroundStyle(.secondary)
@@ -1372,6 +1483,7 @@ private struct EmptyCollectionsToolView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("This removes the selected empty collections from Linkwarden.")
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Button("Back") {
@@ -1398,8 +1510,9 @@ private struct EmptyCollectionsToolView: View {
             )
             Text("\(store.emptyCollectionsDeleteProgress) of \(store.emptyCollectionsDeleteTotal) processed.")
                 .foregroundStyle(.secondary)
-            Spacer()
         }
+        .frame(maxWidth: 400)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var finishedStep: some View {
@@ -1409,6 +1522,7 @@ private struct EmptyCollectionsToolView: View {
                 systemImage: store.emptyCollectionsFailedCount == 0 ? "checkmark.circle" : "exclamationmark.triangle",
                 description: Text(summaryText)
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             Spacer()
             HStack {
                 Spacer()
@@ -1793,5 +1907,5 @@ private struct FlowLayout: Layout {
 }
 
 #Preview {
-    ContentView()
+    ContentView(store: LinkwardenStore())
 }

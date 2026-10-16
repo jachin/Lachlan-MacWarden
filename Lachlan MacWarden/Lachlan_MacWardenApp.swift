@@ -1,11 +1,87 @@
+import Foundation
 import SwiftUI
 
 @main
 struct Lachlan_MacWardenApp: App {
+    @State private var store: LinkwardenStore
+
+    init() {
+        _store = State(initialValue: UITestLinkwardenAPI.makeStore())
+    }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(store: store)
         }
         .windowResizability(.contentMinSize)
+    }
+}
+
+private enum UITestLinkwardenAPI {
+    static func makeStore() -> LinkwardenStore {
+        guard ProcessInfo.processInfo.arguments.contains("UITestMockAPI") else {
+            return LinkwardenStore()
+        }
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let credentials = LinkwardenCredentials(
+            baseURL: URL(string: "https://mock.linkwarden.test")!,
+            apiKey: ""
+        )
+        return LinkwardenStore(credentials: credentials, session: session)
+    }
+
+    private final class MockURLProtocol: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool {
+            true
+        }
+
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+            request
+        }
+
+        override func startLoading() {
+            guard let url = request.url else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
+
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: responseData(for: request))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
+
+        private func responseData(for request: URLRequest) -> Data {
+            let path = request.url?.path ?? ""
+            let method = request.httpMethod ?? "GET"
+
+            let json: String
+            switch (method, path) {
+            case ("GET", "/api/v1/collections"):
+                json = #"{"response":[{"id":1,"name":"Mock Collection","ownerId":1,"_count":{"links":2}}]}"#
+            case ("GET", "/api/v1/tags"):
+                json = #"{"data":{"nextCursor":null,"tags":[{"id":10,"name":"swift","ownerId":1,"_count":{"links":2}},{"id":11,"name":"testing","ownerId":1,"_count":{"links":1}}]}}"#
+            case ("GET", "/api/v1/search"):
+                json = #"{"data":{"nextCursor":null,"links":[{"id":101,"name":"Mock Duplicate","type":"url","url":"https://example.com/article?utm_source=ui-test","collectionId":1,"collection":{"id":1,"name":"Mock Collection","ownerId":1},"tags":[{"id":10,"name":"swift","ownerId":1}]},{"id":102,"name":"Mock Duplicate","type":"url","url":"https://www.example.com/article","collectionId":1,"collection":{"id":1,"name":"Mock Collection","ownerId":1},"tags":[{"id":11,"name":"testing","ownerId":1}]}]}}"#
+            case ("PUT", "/api/v1/links/101"):
+                json = #"{"response":{"id":101,"name":"Mock Duplicate","type":"url","url":"https://example.com/article","collectionId":1,"collection":{"id":1,"name":"Mock Collection","ownerId":1},"tags":[{"id":10,"name":"swift","ownerId":1},{"id":11,"name":"testing","ownerId":1}]}}"#
+            case ("DELETE", "/api/v1/links"):
+                json = #"{"response":{"count":1}}"#
+            default:
+                json = #"{"response":[]}"#
+            }
+
+            return Data(json.utf8)
+        }
     }
 }

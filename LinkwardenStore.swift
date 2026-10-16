@@ -80,19 +80,32 @@ final class LinkwardenStore {
         var linkDeduplicationProgress = 0
         var linkDeduplicationProgressTotal = 0
         var linkDeduplicationProgressLabel = ""
+        var linkDeduplicationActionTitle = ""
+        var linkDeduplicationRefreshProgress = 0
+        var linkDeduplicationRefreshProgressTotal = 0
+        var linkDeduplicationRefreshProgressLabel = ""
         var isScanningLinkDuplicates = false
-        var isApplyingLinkDuplicateMerge = false
+    var isApplyingLinkDuplicateMerge = false
     var acceptedLinkDuplicateGroups = 0
     var rejectedLinkDuplicateGroups = 0
+    var deletedLinkDuplicateGroups = 0
     var deletedDuplicateLinksCount = 0
     var isConnected = false
     var addDraft = NewLinkDraft()
 
     private let credentialStore = LinkwardenCredentialStore()
     private var credentials: LinkwardenCredentials?
+    private let session: URLSession
 
-    init() {
-        if let credentials = credentialStore.load() {
+    init(credentials: LinkwardenCredentials? = nil, session: URLSession = .shared) {
+        self.session = session
+
+        if let credentials {
+            self.credentials = credentials
+            serverURLString = credentials.baseURL.absoluteString
+            apiKey = credentials.apiKey
+            isConnected = true
+        } else if let credentials = credentialStore.load() {
             self.credentials = credentials
             serverURLString = credentials.baseURL.absoluteString
             apiKey = credentials.apiKey
@@ -728,8 +741,13 @@ final class LinkwardenStore {
         linkDeduplicationProgress = 0
         linkDeduplicationProgressTotal = 0
         linkDeduplicationProgressLabel = ""
+        linkDeduplicationActionTitle = ""
+        linkDeduplicationRefreshProgress = 0
+        linkDeduplicationRefreshProgressTotal = 0
+        linkDeduplicationRefreshProgressLabel = ""
         acceptedLinkDuplicateGroups = 0
         rejectedLinkDuplicateGroups = 0
+        deletedLinkDuplicateGroups = 0
         deletedDuplicateLinksCount = 0
         isLinkDeduplicationPresented = true
     }
@@ -806,6 +824,10 @@ final class LinkwardenStore {
         linkDeduplicationProgress = 0
         linkDeduplicationProgressTotal = linksToDelete.count + 1
         linkDeduplicationProgressLabel = "Updating keeper link..."
+        linkDeduplicationActionTitle = "Merge"
+        linkDeduplicationRefreshProgress = 0
+        linkDeduplicationRefreshProgressTotal = 3
+        linkDeduplicationRefreshProgressLabel = "Waiting for merge to finish..."
         defer { isApplyingLinkDuplicateMerge = false }
 
         do {
@@ -814,7 +836,7 @@ final class LinkwardenStore {
             linkDeduplicationProgress = 1
 
             for link in linksToDelete {
-                linkDeduplicationProgressLabel = "Deleting duplicate link \(linkDeduplicationProgress) of \(linkDeduplicationProgressTotal - 1)..."
+                linkDeduplicationProgressLabel = "Deleting duplicate link \(linkDeduplicationProgress) of \(linksToDelete.count)..."
                 try await client.deleteLink(id: link.id)
                 deletedDuplicateLinksCount += 1
                 links.removeAll { $0.id == link.id }
@@ -824,9 +846,11 @@ final class LinkwardenStore {
                 linkDeduplicationProgress += 1
             }
 
+            linkDeduplicationProgress = linkDeduplicationProgressTotal
+            linkDeduplicationProgressLabel = "Merge complete."
+            try await refreshAfterLinkDuplicateChange(using: client)
             acceptedLinkDuplicateGroups += 1
             advanceLinkDuplicateGroup()
-            await refreshAll()
         } catch {
             handle(error)
         }
@@ -835,6 +859,41 @@ final class LinkwardenStore {
     func rejectCurrentLinkDuplicateGroup() {
         rejectedLinkDuplicateGroups += 1
         advanceLinkDuplicateGroup()
+    }
+
+    func deleteCurrentLinkDuplicateGroup() async {
+        guard let group = currentLinkDuplicateGroup, let client else { return }
+
+        isApplyingLinkDuplicateMerge = true
+        linkDeduplicationProgress = 0
+        linkDeduplicationProgressTotal = group.links.count
+        linkDeduplicationProgressLabel = "Deleting every link in this duplicate group..."
+        linkDeduplicationActionTitle = "Deleting..."
+        linkDeduplicationRefreshProgress = 0
+        linkDeduplicationRefreshProgressTotal = 3
+        linkDeduplicationRefreshProgressLabel = "Waiting for deletion to finish..."
+        defer { isApplyingLinkDuplicateMerge = false }
+
+        do {
+            for (index, link) in group.links.enumerated() {
+                linkDeduplicationProgressLabel = "Deleting link \(index + 1) of \(group.links.count)..."
+                try await client.deleteLink(id: link.id)
+                deletedDuplicateLinksCount += 1
+                links.removeAll { $0.id == link.id }
+                if selectedLink?.id == link.id {
+                    selectedLink = links.first
+                }
+                linkDeduplicationProgress += 1
+            }
+
+            linkDeduplicationProgress = linkDeduplicationProgressTotal
+            linkDeduplicationProgressLabel = "Deletion complete."
+            try await refreshAfterLinkDuplicateChange(using: client)
+            deletedLinkDuplicateGroups += 1
+            advanceLinkDuplicateGroup()
+        } catch {
+            handle(error)
+        }
     }
 
     func cancelLinkDeduplicationTool() {
@@ -882,7 +941,7 @@ final class LinkwardenStore {
     }
 
     private var client: LinkwardenAPIClient? {
-        credentials.map { LinkwardenAPIClient(credentials: $0) }
+        credentials.map { LinkwardenAPIClient(credentials: $0, session: session) }
     }
 
     private func applyUpdatedLink(_ updatedLink: LinkwardenLink) {
@@ -924,6 +983,24 @@ final class LinkwardenStore {
         }
     }
 
+    private func refreshAfterLinkDuplicateChange(using client: LinkwardenAPIClient) async throws {
+        linkDeduplicationRefreshProgressLabel = "Refreshing collections..."
+        collections = try await client.collections()
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        linkDeduplicationRefreshProgress = 1
+
+        linkDeduplicationRefreshProgressLabel = "Refreshing tags..."
+        tags = try await client.tags()
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        linkDeduplicationRefreshProgress = 2
+
+        linkDeduplicationRefreshProgressLabel = "Refreshing links..."
+        try await loadLinks(using: client)
+        linkDeduplicationRefreshProgress = linkDeduplicationRefreshProgressTotal
+        linkDeduplicationRefreshProgressLabel = "Refresh complete."
+        statusMessage = "Updated \(links.count) links."
+    }
+
     private func handle(_ error: Error) {
         statusMessage = error.localizedDescription
     }
@@ -953,9 +1030,10 @@ final class LinkwardenStore {
         linkDeduplicationProgress = 0
         linkDeduplicationProgressTotal = 0
         linkDeduplicationProgressLabel = ""
+        linkDeduplicationActionTitle = ""
         if currentLinkDuplicateGroupIndex >= linkDuplicateGroups.count {
             linkDeduplicationStep = .finished
-            statusMessage = "Merged \(acceptedLinkDuplicateGroups) duplicate groups and deleted \(deletedDuplicateLinksCount) links."
+            statusMessage = "Merged \(acceptedLinkDuplicateGroups) duplicate groups, deleted \(deletedDuplicateLinksCount) links, and removed \(deletedLinkDuplicateGroups) groups entirely."
         } else {
             applyCurrentLinkDuplicateDefaultCollection()
         }
@@ -1201,7 +1279,7 @@ enum LinkDuplicateFinder {
             }
             .uniqueByID()
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        let mergedTags = mergedTags(for: duplicateLinks, collections: collections, tags: tags)
+        let mergedTags = mergedTags(for: duplicateLinks)
 
         return LinkDuplicateGroup(
             normalizedURL: normalizedURL,
@@ -1274,28 +1352,9 @@ enum LinkDuplicateFinder {
         }
     }
 
-    nonisolated private static func mergedTags(
-        for links: [LinkwardenLink],
-        collections: [LinkwardenCollection],
-        tags: [LinkwardenTag]
-    ) -> [LinkwardenTag] {
+    nonisolated private static func mergedTags(for links: [LinkwardenLink]) -> [LinkwardenTag] {
         var tagsByID: [Int: LinkwardenTag] = [:]
         links.flatMap { $0.tags ?? [] }.forEach { tagsByID[$0.id] = $0 }
-
-        let collectionNames = links.compactMap { link -> String? in
-            if let collectionName = link.collection?.name {
-                return collectionName
-            }
-            guard let collectionId = link.collectionId else { return nil }
-            return collections.first { $0.id == collectionId }?.name
-        }
-
-        for collectionName in collectionNames {
-            for tag in tags where MergeNameSimilarity.score(collectionName, tag.name) >= 0.82 {
-                tagsByID[tag.id] = tag
-            }
-        }
-
         return tagsByID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }

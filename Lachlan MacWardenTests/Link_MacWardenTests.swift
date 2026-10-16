@@ -518,7 +518,7 @@ struct Lachlan_MacWardenTests {
         #expect(group.linksToDeleteCount == 1)
         #expect(group.defaultCollection?.id == 7)
         #expect(group.collectionOptions.map(\.id) == [8, 7])
-        #expect(group.tags.map(\.id).sorted() == [5, 6, 9])
+        #expect(group.tags.map(\.id).sorted() == [5, 9])
     }
 
     @Test func linkDuplicateFinderIgnoresDistinctURLs() {

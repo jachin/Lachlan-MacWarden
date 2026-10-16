@@ -8,36 +8,66 @@
 import XCTest
 
 final class Link_MacWardenUITests: XCTestCase {
+    private var app: XCUIApplication!
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+        app = XCUIApplication()
+        app.launchArguments = ["UITestMockAPI"]
+        app.launch()
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
-        app.launch()
+    func testDeduplicationReviewsMockedDuplicateGroup() throws {
+        try openDeduplicationTool()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        let scanButton = app.buttons["scanDuplicateLinksButton"]
+        XCTAssertTrue(scanButton.waitForExistence(timeout: 5))
+        scanButton.click()
+
+        XCTAssertTrue(app.staticTexts["Duplicate 1 of 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["swift"].exists)
+        XCTAssertTrue(app.staticTexts["testing"].exists)
+        XCTAssertTrue(app.staticTexts["Mock Duplicate"].exists)
+    }
+
+    @MainActor
+    func testAcceptingMockedDuplicateFinishesReview() throws {
+        try openDeduplicationTool()
+
+        let scanButton = app.buttons["scanDuplicateLinksButton"]
+        XCTAssertTrue(scanButton.waitForExistence(timeout: 5))
+        scanButton.click()
+
+        let acceptButton = app.buttons["acceptDuplicateLinksButton"]
+        XCTAssertTrue(acceptButton.waitForExistence(timeout: 5))
+        acceptButton.click()
+
+        XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Merged 1 groups. Deleted 1 links across 0 groups. Rejected 0."].exists)
+    }
+
+    @MainActor
+    private func openDeduplicationTool() throws {
+        guard app.windows.firstMatch.waitForExistence(timeout: 5) else {
+            throw XCTSkip("The current macOS test runner did not create an app window.")
+        }
+
+        let toolsButton = app.descendants(matching: .any)["toolsMenu"]
+        XCTAssertTrue(toolsButton.waitForExistence(timeout: 5))
+        toolsButton.click()
+
+        let deduplicateButton = app.descendants(matching: .any)["deduplicateLinksButton"]
+        XCTAssertTrue(deduplicateButton.waitForExistence(timeout: 5))
+        deduplicateButton.click()
     }
 
     @MainActor
     func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+            let launchApp = XCUIApplication()
+            launchApp.launchArguments = ["UITestMockAPI"]
+            launchApp.launch()
         }
     }
 }
