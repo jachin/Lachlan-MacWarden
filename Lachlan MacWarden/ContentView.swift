@@ -258,7 +258,7 @@ private struct LinkListView: View {
         }
         .overlay {
             if store.isLoading {
-                ProgressView()
+                LinkListLoadingOverlay()
             } else if store.filteredLinks.isEmpty {
                 ContentUnavailableView("No Links", systemImage: "link", description: Text("Try another search or add a new Linkwarden link."))
             }
@@ -301,6 +301,39 @@ private struct LinkRowView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+private struct LinearLoadingView: View {
+    var title: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(title)
+                .font(.headline)
+            ProgressView()
+                .progressViewStyle(.linear)
+            Text("This may take a moment.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 320)
+    }
+}
+
+private struct LinkListLoadingOverlay: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.large)
+
+            Text("Loading links...")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
     }
 }
 
@@ -413,7 +446,7 @@ private struct LinkDeduplicationToolView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: 420, maxHeight: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else if let group = store.currentLinkDuplicateGroup {
                 Text("Duplicate \(store.currentLinkDuplicateGroupIndex + 1) of \(store.linkDuplicateGroups.count)")
                     .foregroundStyle(.secondary)
@@ -642,12 +675,17 @@ private struct TagMergeSuggestionsToolView: View {
 
     private var scanStep: some View {
         VStack(spacing: 16) {
-            ContentUnavailableView(
-                "Scan Tags",
-                systemImage: "magnifyingglass",
-                description: Text("Find similar tag names and review each possible merge.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            if store.isScanningTagMergeSuggestions {
+                LinearLoadingView(title: "Scanning tags...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ContentUnavailableView(
+                    "Scan Tags",
+                    systemImage: "magnifyingglass",
+                    description: Text("Find similar tag names and review each possible merge.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
             HStack {
                 Button("Cancel") {
                     store.cancelTagMergeSuggestionsTool()
@@ -657,11 +695,7 @@ private struct TagMergeSuggestionsToolView: View {
                 Button {
                     Task { await store.scanTagMergeSuggestions() }
                 } label: {
-                    if store.isScanningTagMergeSuggestions {
-                        ProgressView()
-                    } else {
-                        Label("Scan", systemImage: "magnifyingglass")
-                    }
+                    Label(store.isScanningTagMergeSuggestions ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isScanningTagMergeSuggestions)
@@ -768,12 +802,17 @@ private struct CollectionMergeSuggestionsToolView: View {
 
     private var scanStep: some View {
         VStack(spacing: 16) {
-            ContentUnavailableView(
-                "Scan Collections",
-                systemImage: "magnifyingglass",
-                description: Text("Find similar collection names and review each possible merge.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            if store.isScanningCollectionMergeSuggestions {
+                LinearLoadingView(title: "Scanning collections...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ContentUnavailableView(
+                    "Scan Collections",
+                    systemImage: "magnifyingglass",
+                    description: Text("Find similar collection names and review each possible merge.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
             HStack {
                 Button("Cancel") {
                     store.cancelCollectionMergeSuggestionsTool()
@@ -783,11 +822,7 @@ private struct CollectionMergeSuggestionsToolView: View {
                 Button {
                     Task { await store.scanCollectionMergeSuggestions() }
                 } label: {
-                    if store.isScanningCollectionMergeSuggestions {
-                        ProgressView()
-                    } else {
-                        Label("Scan", systemImage: "magnifyingglass")
-                    }
+                    Label(store.isScanningCollectionMergeSuggestions ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isScanningCollectionMergeSuggestions)
@@ -1222,12 +1257,17 @@ private struct EmptyTagsToolView: View {
 
     private var scanStep: some View {
         VStack(spacing: 16) {
-            ContentUnavailableView(
-                "Scan Tags",
-                systemImage: "magnifyingglass",
-                description: Text("Find tags with zero links before choosing what to delete.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            if store.isScanningEmptyTags {
+                LinearLoadingView(title: "Scanning tags...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ContentUnavailableView(
+                    "Scan Tags",
+                    systemImage: "magnifyingglass",
+                    description: Text("Find tags with zero links before choosing what to delete.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
             HStack {
                 Button("Cancel") {
                     store.cancelEmptyTagsTool()
@@ -1237,11 +1277,7 @@ private struct EmptyTagsToolView: View {
                 Button {
                     Task { await store.scanEmptyTags() }
                 } label: {
-                    if store.isScanningEmptyTags {
-                        ProgressView()
-                    } else {
-                        Label("Scan", systemImage: "magnifyingglass")
-                    }
+                    Label(store.isScanningEmptyTags ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isScanningEmptyTags)
@@ -1322,7 +1358,6 @@ private struct EmptyTagsToolView: View {
             Text("\(store.emptyTagsDeleteProgress) of \(store.emptyTagsDeleteTotal) processed.")
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: 400)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
@@ -1400,12 +1435,17 @@ private struct EmptyCollectionsToolView: View {
 
     private var scanStep: some View {
         VStack(spacing: 16) {
-            ContentUnavailableView(
-                "Scan Collections",
-                systemImage: "magnifyingglass",
-                description: Text("Find collections with zero links before choosing what to delete.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            if store.isScanningEmptyCollections {
+                LinearLoadingView(title: "Scanning collections...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ContentUnavailableView(
+                    "Scan Collections",
+                    systemImage: "magnifyingglass",
+                    description: Text("Find collections with zero links before choosing what to delete.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
             HStack {
                 Button("Cancel") {
                     store.cancelEmptyCollectionsTool()
@@ -1415,11 +1455,7 @@ private struct EmptyCollectionsToolView: View {
                 Button {
                     Task { await store.scanEmptyCollections() }
                 } label: {
-                    if store.isScanningEmptyCollections {
-                        ProgressView()
-                    } else {
-                        Label("Scan", systemImage: "magnifyingglass")
-                    }
+                    Label(store.isScanningEmptyCollections ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isScanningEmptyCollections)
@@ -1511,7 +1547,6 @@ private struct EmptyCollectionsToolView: View {
             Text("\(store.emptyCollectionsDeleteProgress) of \(store.emptyCollectionsDeleteTotal) processed.")
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: 400)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
