@@ -1724,6 +1724,10 @@ private struct EditLinkView: View {
     @State private var selectedCollectionID = -1
     @State private var selectedTagIDs: Set<Int> = []
 
+    private var associatedTags: [LinkwardenTag] {
+        store.selectedLink?.tags ?? []
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Edit Link")
@@ -1740,13 +1744,13 @@ private struct EditLinkView: View {
                 }
 
                 Section("Tags") {
-                    if store.tags.isEmpty {
-                        Text("No tags")
+                    if associatedTags.isEmpty {
+                        Text("No tags associated with this link")
                             .foregroundStyle(.secondary)
                     } else {
                         ScrollView {
                             FlowLayout(spacing: 8) {
-                                ForEach(store.tags) { tag in
+                                ForEach(associatedTags) { tag in
                                     Toggle(tag.name, isOn: binding(for: tag))
                                         .toggleStyle(.button)
                                 }
@@ -1768,7 +1772,7 @@ private struct EditLinkView: View {
 
                 Button {
                     let collection = store.collections.first { $0.id == selectedCollectionID }
-                    let tags = store.tags.filter { selectedTagIDs.contains($0.id) }
+                    let tags = associatedTags.filter { selectedTagIDs.contains($0.id) }
                     Task { await store.updateSelectedLink(name: name, collection: collection, tags: tags) }
                 } label: {
                     Label("Save", systemImage: "checkmark")
@@ -1806,6 +1810,10 @@ private struct AddLinkView: View {
     @State private var selectedCollectionID = -1
     @State private var selectedTagIDs: Set<Int> = []
 
+    private var associatedTags: [LinkwardenTag] {
+        store.addDraft.tags
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Add Link")
@@ -1825,11 +1833,11 @@ private struct AddLinkView: View {
                     }
                 }
 
-                if !store.tags.isEmpty {
+                if !associatedTags.isEmpty {
                     Section("Tags") {
                         ScrollView {
                             FlowLayout(spacing: 8) {
-                                ForEach(store.tags) { tag in
+                                ForEach(associatedTags) { tag in
                                     Toggle(tag.name, isOn: binding(for: tag))
                                         .toggleStyle(.button)
                                 }
@@ -1849,7 +1857,7 @@ private struct AddLinkView: View {
                 }
                 Button {
                     store.addDraft.collection = store.collections.first { $0.id == selectedCollectionID }
-                    store.addDraft.tags = store.tags.filter { selectedTagIDs.contains($0.id) }
+                    store.addDraft.tags = associatedTags.filter { selectedTagIDs.contains($0.id) }
                     Task { await store.createLink() }
                 } label: {
                     Label("Add", systemImage: "plus")
