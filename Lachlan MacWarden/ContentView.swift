@@ -1602,7 +1602,11 @@ private struct LinkDetailView: View {
                                 .font(.title.weight(.semibold))
                                 .textSelection(.enabled)
 
-                            if let url = link.url {
+                            if let url = link.url, let destination = URL(string: url) {
+                                Link(url, destination: destination)
+                                    .font(.callout)
+                                    .foregroundStyle(.blue)
+                            } else if let url = link.url {
                                 Text(url)
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
@@ -1612,17 +1616,10 @@ private struct LinkDetailView: View {
 
                         HStack {
                             Button {
-                                store.prepareEditSelectedLink()
+                                Task { await store.prepareEditSelectedLink() }
                             } label: {
                                 Label("Edit", systemImage: "square.and.pencil")
                             }
-
-                            Button {
-                                store.openSelectedLink()
-                            } label: {
-                                Label("Open", systemImage: "safari")
-                            }
-                            .disabled(link.url == nil)
 
                             Button {
                                 Task { await store.openSelectedArchive() }
@@ -1766,7 +1763,7 @@ private struct EditLinkView: View {
             HStack {
                 Spacer()
                 Button("Cancel") {
-                    store.isEditingLink = false
+                    store.cancelLinkEditing()
                 }
                 .disabled(store.isUpdatingLink)
 

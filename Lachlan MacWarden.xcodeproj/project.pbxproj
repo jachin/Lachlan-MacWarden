@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1868A4D53087049F008571B8 /* LinkwardenLibraryCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1868A4D43087049F008571B8 /* LinkwardenLibraryCache.swift */; };
 		18A9A2EE3036A91800A4BA21 /* LinkwardenAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */; };
 		18A9A2F03036A91C00A4BA21 /* LinkwardenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */; };
 /* End PBXBuildFile section */
@@ -29,6 +30,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		1868A4D43087049F008571B8 /* LinkwardenLibraryCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkwardenLibraryCache.swift; sourceTree = "<group>"; };
 		18A9A2C13036A7BB00A4BA21 /* Lachlan MacWarden.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lachlan MacWarden.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2D03036A7BC00A4BA21 /* Lachlan MacWardenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9A2DA3036A7BC00A4BA21 /* Lachlan MacWardenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Lachlan MacWardenUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -88,6 +90,7 @@
 				18A9A2C23036A7BB00A4BA21 /* Products */,
 				18A9A2ED3036A91800A4BA21 /* LinkwardenAPI.swift */,
 				18A9A2EF3036A91C00A4BA21 /* LinkwardenStore.swift */,
+				1868A4D43087049F008571B8 /* LinkwardenLibraryCache.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -247,6 +250,7 @@
 			files = (
 				18A9A2F03036A91C00A4BA21 /* LinkwardenStore.swift in Sources */,
 				18A9A2EE3036A91800A4BA21 /* LinkwardenAPI.swift in Sources */,
+				1868A4D53087049F008571B8 /* LinkwardenLibraryCache.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

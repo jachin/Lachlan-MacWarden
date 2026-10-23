@@ -18,6 +18,7 @@ final class LinkwardenStore {
     var isAddingLink = false
     var isEditingLink = false
     var isUpdatingLink = false
+    private var editingBaseline: LinkwardenLink?
     var isEmptyCollectionsToolPresented = false
     var emptyCollectionsStep: EmptyCollectionsStep = .scan
     var emptyCollectionCandidates: [LinkwardenCollection] = []
@@ -96,9 +97,15 @@ final class LinkwardenStore {
     private let credentialStore = LinkwardenCredentialStore()
     private var credentials: LinkwardenCredentials?
     private let session: URLSession
+    private let libraryCache: LinkwardenLibraryCache?
 
-    init(credentials: LinkwardenCredentials? = nil, session: URLSession = .shared) {
+    init(
+        credentials: LinkwardenCredentials? = nil,
+        session: URLSession = .shared,
+        libraryCache: LinkwardenLibraryCache? = nil
+    ) {
         self.session = session
+        self.libraryCache = libraryCache ?? (try? LinkwardenLibraryCache())
 
         if let credentials {
             self.credentials = credentials
@@ -111,6 +118,8 @@ final class LinkwardenStore {
             apiKey = credentials.apiKey
             isConnected = true
         }
+
+        restoreCachedLibrary()
     }
 
     var filteredLinks: [LinkwardenLink] {
@@ -156,6 +165,7 @@ final class LinkwardenStore {
             apiKey = credentials.apiKey
             isConnected = true
             statusMessage = nil
+            restoreCachedLibrary()
             await refreshAll()
         } catch {
             handle(error)
@@ -171,6 +181,7 @@ final class LinkwardenStore {
         collections = []
         tags = []
         selectedLink = nil
+        editingBaseline = nil
         statusMessage = nil
     }
 
@@ -186,10 +197,21 @@ final class LinkwardenStore {
         do {
             async let fetchedCollections = client.collections()
             async let fetchedTags = client.tags()
+            async let fetchedLinks = client.allLinks()
             collections = try await fetchedCollections.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             tags = try await fetchedTags.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            let allLinks = try await fetchedLinks
+            let didSaveCache: Bool
+            do {
+                try persistCachedLibrary(links: allLinks)
+                didSaveCache = true
+            } catch {
+                didSaveCache = false
+            }
             try await loadLinks(using: client)
-            statusMessage = "Updated \(links.count) links."
+            statusMessage = didSaveCache
+                ? "Updated \(links.count) links."
+                : "Updated \(links.count) links, but couldn't save the local cache."
         } catch {
             handle(error)
         }
@@ -227,12 +249,8 @@ final class LinkwardenStore {
             let createdLink = try await client.createLink(addDraft)
             addDraft = NewLinkDraft(collection: selectedCollection)
             isAddingLink = false
-            if selectedScope.matches(createdLink) {
-                links.insert(createdLink, at: 0)
-                selectedLink = createdLink
-            } else {
-                await loadLinks()
-            }
+            await refreshAll()
+            selectedLink = links.first { $0.id == createdLink.id } ?? selectedLink
             statusMessage = "Added \(createdLink.displayName)."
         } catch {
             handle(error)
@@ -245,7 +263,7 @@ final class LinkwardenStore {
         do {
             try await client.archiveLink(id: selectedLink.id)
             statusMessage = "Queued preservation for \(selectedLink.displayName)."
-            await loadLinks()
+            await refreshAll()
         } catch {
             handle(error)
         }
@@ -256,8 +274,7 @@ final class LinkwardenStore {
 
         do {
             try await client.deleteLink(id: selectedLink.id)
-            links.removeAll { $0.id == selectedLink.id }
-            self.selectedLink = links.first
+            await refreshAll()
             statusMessage = "Deleted \(selectedLink.displayName)."
         } catch {
             handle(error)
@@ -361,7 +378,7 @@ final class LinkwardenStore {
             emptyCollectionsDeleteProgress += 1
         }
 
-        await loadLinks()
+        await refreshAll()
         emptyCollectionsStep = .finished
         statusMessage = "Deleted \(emptyCollectionsDeletedCount) empty collections."
     }
@@ -437,7 +454,7 @@ final class LinkwardenStore {
                 selectedScope = .all
                 selectedLink = nil
             }
-            await loadLinks()
+            await refreshAll()
             emptyTagsStep = .finished
             statusMessage = "Deleted \(emptyTagsDeletedCount) empty tags."
         } catch {
@@ -532,8 +549,7 @@ final class LinkwardenStore {
             tagManagerProgress = 1
             tagManagerSummary = "Renamed tag to #\(updatedTag.name)."
             statusMessage = tagManagerSummary
-            try await refreshMetadata(using: client)
-            await loadLinks()
+            await refreshAll()
         } catch {
             handle(error)
         }
@@ -906,34 +922,60 @@ final class LinkwardenStore {
         return linkDuplicateGroups[currentLinkDuplicateGroupIndex]
     }
 
-    func prepareEditSelectedLink() {
-        guard selectedLink != nil else { return }
-        isEditingLink = true
-    }
-
-    func updateSelectedLink(name: String, collection: LinkwardenCollection?, tags: [LinkwardenTag]) async {
-        guard var link = selectedLink, let client else {
+    func prepareEditSelectedLink() async {
+        guard let selectedLink, let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
         }
 
-        link.name = name.nilIfBlank
-        link.collection = collection
-        link.collectionId = collection?.id
-        link.tags = tags
+        do {
+            let currentLink = try await client.link(id: selectedLink.id)
+            applyUpdatedLink(currentLink)
+            editingBaseline = currentLink
+            isEditingLink = true
+        } catch {
+            handle(error)
+        }
+    }
+
+    func cancelLinkEditing() {
+        editingBaseline = nil
+        isEditingLink = false
+    }
+
+    func updateSelectedLink(name: String, collection: LinkwardenCollection?, tags: [LinkwardenTag]) async {
+        guard let editingBaseline, let client else {
+            statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
+            return
+        }
 
         isUpdatingLink = true
         defer { isUpdatingLink = false }
 
         do {
+            let currentLink = try await client.link(id: editingBaseline.id)
+            guard currentLink == editingBaseline else {
+                applyUpdatedLink(currentLink)
+                self.editingBaseline = nil
+                isEditingLink = false
+                statusMessage = "This link changed on the server. Your edit was not saved; the latest version is now shown."
+                return
+            }
+
+            var link = currentLink
+            link.name = name.nilIfBlank
+            link.collection = collection
+            link.collectionId = collection?.id
+            link.tags = tags
             var updatedLink = try await client.updateLink(link)
             if updatedLink.collection == nil {
                 updatedLink.collection = collection
             }
             updatedLink.collectionId = updatedLink.collectionId ?? collection?.id
             applyUpdatedLink(updatedLink)
+            self.editingBaseline = nil
             isEditingLink = false
-            try await refreshMetadata(using: client)
+            await refreshAll()
             statusMessage = "Saved \(updatedLink.displayName)."
         } catch {
             handle(error)
@@ -942,6 +984,41 @@ final class LinkwardenStore {
 
     private var client: LinkwardenAPIClient? {
         credentials.map { LinkwardenAPIClient(credentials: $0, session: session) }
+    }
+
+    private func restoreCachedLibrary() {
+        guard
+            let credentials,
+            let snapshot = libraryCache?.load(serverURL: credentials.baseURL)
+        else {
+            return
+        }
+
+        links = snapshot.links
+        collections = snapshot.collections.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        tags = snapshot.tags.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+
+        if let selectedLink,
+           let cachedSelection = links.first(where: { $0.id == selectedLink.id }) {
+            self.selectedLink = cachedSelection
+        } else {
+            selectedLink = links.first
+        }
+    }
+
+    private func persistCachedLibrary(links: [LinkwardenLink]) throws {
+        guard let credentials else { return }
+
+        try libraryCache?.replace(
+            serverURL: credentials.baseURL,
+            links: links,
+            collections: collections,
+            tags: tags
+        )
     }
 
     private func applyUpdatedLink(_ updatedLink: LinkwardenLink) {
@@ -968,8 +1045,7 @@ final class LinkwardenStore {
     private func loadLinks(using client: LinkwardenAPIClient) async throws {
         switch selectedScope {
         case .all:
-            let page = try await client.searchLinks(query: searchText)
-            links = page.links
+            links = try await client.allLinks(query: searchText)
         case .collection(let id):
             links = try await client.links(collectionId: id, query: searchText)
         case .tag(let id):
@@ -985,16 +1061,20 @@ final class LinkwardenStore {
 
     private func refreshAfterLinkDuplicateChange(using client: LinkwardenAPIClient) async throws {
         linkDeduplicationRefreshProgressLabel = "Refreshing collections..."
-        collections = try await client.collections()
+        async let fetchedCollections = client.collections()
+        async let fetchedTags = client.tags()
+        async let fetchedLinks = client.allLinks()
+        collections = try await fetchedCollections
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         linkDeduplicationRefreshProgress = 1
 
         linkDeduplicationRefreshProgressLabel = "Refreshing tags..."
-        tags = try await client.tags()
+        tags = try await fetchedTags
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         linkDeduplicationRefreshProgress = 2
 
         linkDeduplicationRefreshProgressLabel = "Refreshing links..."
+        try? persistCachedLibrary(links: try await fetchedLinks)
         try await loadLinks(using: client)
         linkDeduplicationRefreshProgress = linkDeduplicationRefreshProgressTotal
         linkDeduplicationRefreshProgressLabel = "Refresh complete."

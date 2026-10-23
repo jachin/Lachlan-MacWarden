@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Security
 
 struct LinkwardenCredentials: Equatable {
@@ -47,6 +48,85 @@ struct LinkwardenLink: Identifiable, Codable, Hashable, Sendable {
     var updatedAt: String?
     var tags: [LinkwardenTag]?
     var collection: LinkwardenCollection?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case type
+        case description
+        case collectionId
+        case url
+        case textContent
+        case preview
+        case image
+        case pdf
+        case readable
+        case monolith
+        case lastPreserved
+        case createdAt
+        case updatedAt
+        case tags
+        case collection
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        name = try container.decodeIfPresent(String.self, forKey: .name)?.htmlEntityDecoded
+        type = try container.decodeIfPresent(String.self, forKey: .type)
+        description = try container.decodeIfPresent(String.self, forKey: .description)?.htmlEntityDecoded
+        collectionId = try container.decodeIfPresent(Int.self, forKey: .collectionId)
+        url = try container.decodeIfPresent(String.self, forKey: .url)
+        textContent = try container.decodeIfPresent(String.self, forKey: .textContent)
+        preview = try container.decodeIfPresent(String.self, forKey: .preview)
+        image = try container.decodeIfPresent(String.self, forKey: .image)
+        pdf = try container.decodeIfPresent(String.self, forKey: .pdf)
+        readable = try container.decodeIfPresent(String.self, forKey: .readable)
+        monolith = try container.decodeIfPresent(String.self, forKey: .monolith)
+        lastPreserved = try container.decodeIfPresent(String.self, forKey: .lastPreserved)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        tags = try container.decodeIfPresent([LinkwardenTag].self, forKey: .tags)
+        collection = try container.decodeIfPresent(LinkwardenCollection.self, forKey: .collection)
+    }
+
+    init(
+        id: Int,
+        name: String?,
+        type: String?,
+        description: String?,
+        collectionId: Int?,
+        url: String?,
+        textContent: String?,
+        preview: String?,
+        image: String?,
+        pdf: String?,
+        readable: String?,
+        monolith: String?,
+        lastPreserved: String?,
+        createdAt: String?,
+        updatedAt: String?,
+        tags: [LinkwardenTag]?,
+        collection: LinkwardenCollection?
+    ) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.description = description
+        self.collectionId = collectionId
+        self.url = url
+        self.textContent = textContent
+        self.preview = preview
+        self.image = image
+        self.pdf = pdf
+        self.readable = readable
+        self.monolith = monolith
+        self.lastPreserved = lastPreserved
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.tags = tags
+        self.collection = collection
+    }
 
     var displayName: String {
         let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -227,13 +307,13 @@ struct LinkwardenAPIClient {
         return try await send(path: "/api/v1/search", queryItems: items, responseType: SearchResponse.self).page
     }
 
-    func allLinks(progress: ((Int, Bool) -> Void)? = nil) async throws -> [LinkwardenLink] {
+    func allLinks(query: String = "", progress: ((Int, Bool) -> Void)? = nil) async throws -> [LinkwardenLink] {
         var allLinks: [LinkwardenLink] = []
         var cursor: Int?
         var seenCursors: Set<Int> = []
 
         repeat {
-            let page = try await searchLinks(query: "", cursor: cursor)
+            let page = try await searchLinks(query: query, cursor: cursor)
             allLinks.append(contentsOf: page.links)
 
             if let nextCursor = page.nextCursor, !seenCursors.contains(nextCursor) {
@@ -315,6 +395,11 @@ struct LinkwardenAPIClient {
         return response.response
     }
 
+    func link(id: Int) async throws -> LinkwardenLink {
+        let response = try await send(path: "/api/v1/links/\(id)", responseType: LinkResponse.self)
+        return response.link
+    }
+
     func updateLink(_ link: LinkwardenLink) async throws -> LinkwardenLink {
         let payload = UpdateLinkRequest(
             id: link.id,
@@ -325,7 +410,7 @@ struct LinkwardenAPIClient {
             collection: link.collection.map { UpdateLinkRequest.Collection(id: $0.id, ownerId: $0.ownerId) },
             includesCollection: link.collection != nil || link.collectionId == nil
         )
-        let response = try await send(path: "/api/v1/links/\(link.id)", method: "PUT", body: payload, responseType: UpdateLinkResponse.self)
+        let response = try await send(path: "/api/v1/links/\(link.id)", method: "PUT", body: payload, responseType: LinkResponse.self)
         return response.link
     }
 
@@ -474,7 +559,7 @@ private struct ResponseEnvelope<Response: Decodable>: Decodable {
     var response: Response
 }
 
-private struct UpdateLinkResponse: Decodable {
+private struct LinkResponse: Decodable {
     var link: LinkwardenLink
 
     init(from decoder: Decoder) throws {
@@ -583,6 +668,35 @@ private struct PreservedFormatURL: Decodable {
 }
 
 private extension String {
+    var htmlEntityDecoded: String {
+        guard let expression = try? NSRegularExpression(
+            pattern: "&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);"
+        ) else {
+            return self
+        }
+
+        let matches = expression.matches(in: self, range: NSRange(startIndex..., in: self))
+        var decoded = self
+
+        for match in matches.reversed() {
+            guard let range = Range(match.range, in: decoded) else { continue }
+            let entity = String(decoded[range])
+            guard let replacement = try? NSAttributedString(
+                data: Data(entity.utf8),
+                options: [
+                    .documentType: NSAttributedString.DocumentType.html,
+                    .characterEncoding: String.Encoding.utf8.rawValue
+                ],
+                documentAttributes: nil
+            ).string else {
+                continue
+            }
+            decoded.replaceSubrange(range, with: replacement)
+        }
+
+        return decoded
+    }
+
     var nilIfBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

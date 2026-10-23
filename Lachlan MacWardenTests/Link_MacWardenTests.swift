@@ -18,6 +18,21 @@ struct Lachlan_MacWardenTests {
         }
     }
 
+    @Test func linkDecodingResolvesHTMLInTitlesAndDescriptions() throws {
+        let data = Data(#"""
+        {
+          "id": 42,
+          "name": "Research &amp; Development &mdash; Q4",
+          "description": "A &#169; report on &#x1F642; &lt;literal markup&gt;"
+        }
+        """#.utf8)
+
+        let link = try JSONDecoder().decode(LinkwardenLink.self, from: data)
+
+        #expect(link.name == "Research & Development — Q4")
+        #expect(link.description == "A © report on 🙂 <literal markup>")
+    }
+
     @Test func clientFetchesCollectionsAndTags() async throws {
         let client = makeClient { request in
             try requireBearerAuthorization(in: request)
@@ -131,6 +146,29 @@ struct Lachlan_MacWardenTests {
         #expect(firstTag.id == 5)
     }
 
+    @Test func clientFetchesCurrentLinkByID() async throws {
+        let client = makeClient { request in
+            try requireBearerAuthorization(in: request)
+            try requireMockCondition(request.httpMethod == "GET")
+            try requireMockCondition(request.url?.path == "/api/v1/links/42")
+
+            return try response("""
+            {
+              "response": {
+                "id": 42,
+                "name": "Current Server Link",
+                "url": "https://example.com/current"
+              }
+            }
+            """, for: request)
+        }
+
+        let link = try await client.link(id: 42)
+
+        #expect(link.id == 42)
+        #expect(link.name == "Current Server Link")
+    }
+
     @Test func allLinksFollowsSearchPagination() async throws {
         let client = makeClient { request in
             try requireBearerAuthorization(in: request)
@@ -138,6 +176,8 @@ struct Lachlan_MacWardenTests {
 
             let components = URLComponents(url: try requireURL(in: request), resolvingAgainstBaseURL: false)
             let cursor = components?.queryItems?.first { $0.name == "cursor" }?.value
+            let searchQuery = components?.queryItems?.first { $0.name == "searchQueryString" }?.value
+            try requireMockCondition(searchQuery == "swift")
             if cursor == "2" {
                 return try response("""
                 {
@@ -165,13 +205,167 @@ struct Lachlan_MacWardenTests {
         }
 
         var progressUpdates: [(loadedLinks: Int, hasMore: Bool)] = []
-        let links = try await client.allLinks { loadedLinks, hasMore in
+        let links = try await client.allLinks(query: "swift") { loadedLinks, hasMore in
             progressUpdates.append((loadedLinks, hasMore))
         }
 
         #expect(links.map(\.id) == [8, 9])
         #expect(progressUpdates.map { $0.loadedLinks } == [1, 2])
         #expect(progressUpdates.map { $0.hasMore } == [true, false])
+    }
+
+    @Test func libraryCacheStoresSnapshotsByServerURL() throws {
+        let cache = try LinkwardenLibraryCache(isStoredInMemory: true)
+        let firstServerURL = try #require(URL(string: "https://first.example.com"))
+        let secondServerURL = try #require(URL(string: "https://second.example.com"))
+        let collection = LinkwardenCollection(id: 7, name: "Research", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 1, count: nil)
+        let tag = LinkwardenTag(id: 5, name: "swift", ownerId: 1, count: nil)
+        let link = testLink(id: 42, url: "https://swift.org", collection: collection, tags: [tag])
+
+        try cache.replace(serverURL: firstServerURL, links: [link], collections: [collection], tags: [tag])
+
+        let snapshot = try #require(cache.load(serverURL: firstServerURL))
+        #expect(snapshot.links == [link])
+        #expect(snapshot.collections == [collection])
+        #expect(snapshot.tags == [tag])
+        #expect(cache.load(serverURL: secondServerURL) == nil)
+
+        try cache.remove(serverURL: firstServerURL)
+        #expect(cache.load(serverURL: firstServerURL) == nil)
+    }
+
+    @Test func storeRestoresCachedLibraryAtStartup() throws {
+        let cache = try LinkwardenLibraryCache(isStoredInMemory: true)
+        let serverURL = try #require(URL(string: "https://linkwarden.example.com"))
+        let credentials = LinkwardenCredentials(baseURL: serverURL, apiKey: "test-token")
+        let collection = LinkwardenCollection(id: 7, name: "Research", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 1, count: nil)
+        let tag = LinkwardenTag(id: 5, name: "swift", ownerId: 1, count: nil)
+        let link = testLink(id: 42, url: "https://swift.org", collection: collection, tags: [tag])
+        try cache.replace(serverURL: serverURL, links: [link], collections: [collection], tags: [tag])
+
+        let store = LinkwardenStore(credentials: credentials, libraryCache: cache)
+
+        #expect(store.links == [link])
+        #expect(store.collections == [collection])
+        #expect(store.tags == [tag])
+    }
+
+    @Test func preparingToEditUsesTheCurrentServerLink() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            try requireMockCondition(request.httpMethod == "GET")
+            try requireMockCondition(request.url?.path == "/api/v1/links/42")
+            return try response("""
+            {
+              "response": {
+                "id": 42,
+                "name": "Server Title",
+                "url": "https://example.com/current"
+              }
+            }
+            """, for: request)
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let cachedLink = testLink(id: 42, url: "https://example.com/cached", collection: nil, tags: [])
+        store.links = [cachedLink]
+        store.selectedLink = cachedLink
+
+        await store.prepareEditSelectedLink()
+
+        #expect(store.isEditingLink)
+        #expect(store.selectedLink?.name == "Server Title")
+        #expect(store.selectedLink?.url == "https://example.com/current")
+    }
+
+    @Test func savingAnEditRejectsServerChangesWithoutUpdating() async throws {
+        let recorder = LinkEditRequestRecorder()
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/v1/links/42"):
+                let name = recorder.nextServerName()
+                return try response("""
+                {
+                  "response": {
+                    "id": 42,
+                    "name": "\(name)",
+                    "url": "https://example.com/current"
+                  }
+                }
+                """, for: request)
+            case ("PUT", "/api/v1/links/42"):
+                recorder.recordUpdate()
+                throw TestAPIError.unexpectedRequest("A stale edit must not be sent to the server.")
+            default:
+                throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
+            }
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let link = testLink(id: 42, url: "https://example.com/current", collection: nil, tags: [])
+        store.links = [link]
+        store.selectedLink = link
+
+        await store.prepareEditSelectedLink()
+        await store.updateSelectedLink(name: "My Edit", collection: nil, tags: [])
+
+        #expect(recorder.updateCount == 0)
+        #expect(!store.isEditingLink)
+        #expect(store.selectedLink?.name == "Changed by someone else")
+        #expect(store.statusMessage?.contains("changed on the server") == true)
+    }
+
+    @Test func savingAnUnchangedEditChecksTheServerThenUpdates() async throws {
+        let recorder = LinkEditRequestRecorder()
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/v1/links/42"):
+                recorder.recordLinkFetch()
+                return try response("""
+                {
+                  "response": {
+                    "id": 42,
+                    "name": "Original",
+                    "url": "https://example.com/current",
+                    "tags": []
+                  }
+                }
+                """, for: request)
+            case ("PUT", "/api/v1/links/42"):
+                let body = try request.jsonBody()
+                try requireMockCondition(body["name"] as? String == "My Edit")
+                recorder.recordUpdate()
+                return try response("""
+                {
+                  "response": {
+                    "id": 42,
+                    "name": "My Edit",
+                    "url": "https://example.com/current",
+                    "tags": []
+                  }
+                }
+                """, for: request)
+            case ("GET", "/api/v1/collections"):
+                return try response(#"{"response":[]}"#, for: request)
+            case ("GET", "/api/v1/tags"):
+                return try response(#"{"data":{"nextCursor":null,"tags":[]}}"#, for: request)
+            case ("GET", "/api/v1/search"):
+                return try response(#"{"data":{"nextCursor":null,"links":[]}}"#, for: request)
+            default:
+                throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
+            }
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let link = testLink(id: 42, url: "https://example.com/current", collection: nil, tags: [])
+        store.links = [link]
+        store.selectedLink = link
+
+        await store.prepareEditSelectedLink()
+        await store.updateSelectedLink(name: "My Edit", collection: nil, tags: [])
+
+        #expect(recorder.linkFetchCount == 2)
+        #expect(recorder.updateCount == 1)
+        #expect(!store.isEditingLink)
     }
 
     @Test func createLinkSendsSelectedCollectionAndTags() async throws {
@@ -560,13 +754,50 @@ private enum TestAPIError: Error {
     case missingAuthorization
 }
 
+private final class LinkEditRequestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fetchCount = 0
+    private var updates = 0
+
+    var linkFetchCount: Int {
+        lock.withLock { fetchCount }
+    }
+
+    var updateCount: Int {
+        lock.withLock { updates }
+    }
+
+    func nextServerName() -> String {
+        lock.withLock {
+            defer { fetchCount += 1 }
+            return fetchCount == 0 ? "Original" : "Changed by someone else"
+        }
+    }
+
+    func recordLinkFetch() {
+        lock.withLock {
+            fetchCount += 1
+        }
+    }
+
+    func recordUpdate() {
+        lock.withLock {
+            updates += 1
+        }
+    }
+}
+
 private func makeClient(handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)) -> LinkwardenAPIClient {
+    let session = makeSession(handler: handler)
+    let credentials = LinkwardenCredentials(baseURL: URL(string: "https://linkwarden.example.com")!, apiKey: "test-token")
+    return LinkwardenAPIClient(credentials: credentials, session: session)
+}
+
+private func makeSession(handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)) -> URLSession {
     MockURLProtocol.handler = handler
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [MockURLProtocol.self]
-    let session = URLSession(configuration: configuration)
-    let credentials = LinkwardenCredentials(baseURL: URL(string: "https://linkwarden.example.com")!, apiKey: "test-token")
-    return LinkwardenAPIClient(credentials: credentials, session: session)
+    return URLSession(configuration: configuration)
 }
 
 private func requireBearerAuthorization(in request: URLRequest) throws {
