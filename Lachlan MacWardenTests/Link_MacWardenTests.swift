@@ -33,6 +33,38 @@ struct Lachlan_MacWardenTests {
         #expect(link.description == "A © report on 🙂 <literal markup>")
     }
 
+    @Test func linkListsAvailablePreservedFormats() throws {
+        let data = Data(#"""
+        {
+          "id": 42,
+          "monolith": "archives/42.html",
+          "image": "archives/42.jpg",
+          "pdf": "archives/42.pdf",
+          "readable": "archives/42.json"
+        }
+        """#.utf8)
+
+        let link = try JSONDecoder().decode(LinkwardenLink.self, from: data)
+
+        #expect(link.preservedFormats == [.webpage, .screenshotJPEG, .pdf, .readable])
+    }
+
+    @Test func clientAddsDownloadQueryToPreservedFormatURL() async throws {
+        let client = makeClient { request in
+            try requireMockCondition(request.url?.path == "/api/v1/preserved/token")
+            let components = URLComponents(url: try requireURL(in: request), resolvingAgainstBaseURL: false)
+            try requireMockCondition(components?.queryItems?.contains(URLQueryItem(name: "linkId", value: "42")) == true)
+            try requireMockCondition(components?.queryItems?.contains(URLQueryItem(name: "format", value: "2")) == true)
+            return try response(#"{"response":{"url":"https://content.example.com/view?token=abc"}}"#, for: request)
+        }
+
+        let url = try #require(await client.preservedURL(for: 42, format: PreservedFormat.pdf.rawValue, download: true))
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+
+        #expect(components.queryItems?.contains(URLQueryItem(name: "token", value: "abc")) == true)
+        #expect(components.queryItems?.contains(URLQueryItem(name: "download", value: "1")) == true)
+    }
+
     @Test func clientFetchesCollectionsAndTags() async throws {
         let client = makeClient { request in
             try requireBearerAuthorization(in: request)

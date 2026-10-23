@@ -257,7 +257,7 @@ final class LinkwardenStore {
         }
     }
 
-    func archiveSelectedLink() async {
+    func refreshSelectedLinkPreservedFormats() async {
         guard let selectedLink, let client else { return }
 
         do {
@@ -286,14 +286,28 @@ final class LinkwardenStore {
         NSWorkspace.shared.open(url)
     }
 
-    func openSelectedArchive() async {
+    func openSelectedPreservedFormat(_ format: PreservedFormat) async {
         guard let selectedLink, let client else { return }
 
         do {
-            if let url = try await client.preservedURL(for: selectedLink.id) {
+            if let url = try await client.preservedURL(for: selectedLink.id, format: format.rawValue) {
                 NSWorkspace.shared.open(url)
             } else {
-                statusMessage = "No preserved archive URL was returned."
+                statusMessage = "No preserved format URL was returned."
+            }
+        } catch {
+            handle(error)
+        }
+    }
+
+    func downloadSelectedPreservedFormat(_ format: PreservedFormat) async {
+        guard let selectedLink, let client else { return }
+
+        do {
+            if let url = try await client.preservedURL(for: selectedLink.id, format: format.rawValue, download: true) {
+                NSWorkspace.shared.open(url)
+            } else {
+                statusMessage = "No preserved format download URL was returned."
             }
         } catch {
             handle(error)

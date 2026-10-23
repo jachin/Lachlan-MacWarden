@@ -1621,18 +1621,6 @@ private struct LinkDetailView: View {
                                 Label("Edit", systemImage: "square.and.pencil")
                             }
 
-                            Button {
-                                Task { await store.openSelectedArchive() }
-                            } label: {
-                                Label("Archive", systemImage: "archivebox")
-                            }
-
-                            Button {
-                                Task { await store.archiveSelectedLink() }
-                            } label: {
-                                Label("Preserve", systemImage: "arrow.down.doc")
-                            }
-
                             Button(role: .destructive) {
                                 Task { await store.deleteSelectedLink() }
                             } label: {
@@ -1684,6 +1672,19 @@ private struct LinkDetailView: View {
                             }
                         }
 
+                        PreservedFormatsSection(
+                            formats: link.preservedFormats,
+                            refresh: {
+                                Task { await store.refreshSelectedLinkPreservedFormats() }
+                            },
+                            open: { format in
+                                Task { await store.openSelectedPreservedFormat(format) }
+                            },
+                            download: { format in
+                                Task { await store.downloadSelectedPreservedFormat(format) }
+                            }
+                        )
+
                         if let description = link.description, !description.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Description")
@@ -1712,6 +1713,74 @@ private struct LinkDetailView: View {
             }
         }
         .navigationTitle("Details")
+    }
+}
+
+private struct PreservedFormatsSection: View {
+    let formats: [PreservedFormat]
+    let refresh: () -> Void
+    let open: (PreservedFormat) -> Void
+    let download: (PreservedFormat) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Preserved Formats")
+                    .font(.headline)
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Refresh Preserved Formats")
+                Spacer()
+            }
+
+            if formats.isEmpty {
+                Text("No preserved formats are available yet.")
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(formats) { format in
+                        PreservedFormatRow(
+                            format: format,
+                            open: { open(format) },
+                            download: { download(format) }
+                        )
+                        if format != formats.last {
+                            Divider()
+                        }
+                    }
+                }
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .frame(maxWidth: 520, alignment: .leading)
+    }
+}
+
+private struct PreservedFormatRow: View {
+    let format: PreservedFormat
+    let open: () -> Void
+    let download: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(format.title, systemImage: format.systemImage)
+            Spacer()
+            Button(action: download) {
+                Image(systemName: "arrow.down.circle")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text(format.downloadAccessibilityLabel))
+
+            Button(action: open) {
+                Image(systemName: "arrow.up.forward.square")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text(format.openAccessibilityLabel))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 }
 

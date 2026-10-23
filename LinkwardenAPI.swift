@@ -30,6 +30,72 @@ enum LinkwardenAPIError: LocalizedError {
     }
 }
 
+enum PreservedFormat: Int, Identifiable, Sendable {
+    case screenshotPNG = 0
+    case screenshotJPEG = 1
+    case pdf = 2
+    case readable = 3
+    case webpage = 4
+
+    var id: Int { rawValue }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .screenshotPNG, .screenshotJPEG:
+            "Screenshot"
+        case .pdf:
+            "PDF"
+        case .readable:
+            "Readable"
+        case .webpage:
+            "Webpage"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .screenshotPNG, .screenshotJPEG:
+            "photo"
+        case .pdf:
+            "doc"
+        case .readable:
+            "doc.text"
+        case .webpage:
+            "globe"
+        }
+    }
+
+    var openAccessibilityLabel: LocalizedStringResource {
+        switch self {
+        case .screenshotPNG, .screenshotJPEG:
+            "Open Screenshot"
+        case .pdf:
+            "Open PDF"
+        case .readable:
+            "Open Readable"
+        case .webpage:
+            "Open Webpage"
+        }
+    }
+
+    var downloadAccessibilityLabel: LocalizedStringResource {
+        switch self {
+        case .screenshotPNG, .screenshotJPEG:
+            "Download Screenshot"
+        case .pdf:
+            "Download PDF"
+        case .readable:
+            "Download Readable"
+        case .webpage:
+            "Download Webpage"
+        }
+    }
+
+    static func screenshot(for path: String) -> PreservedFormat {
+        path.lowercased().hasSuffix(".png") ? .screenshotPNG : .screenshotJPEG
+    }
+}
+
 struct LinkwardenLink: Identifiable, Codable, Hashable, Sendable {
     let id: Int
     var name: String?
@@ -149,6 +215,30 @@ struct LinkwardenLink: Identifiable, Codable, Hashable, Sendable {
             guard let value else { return false }
             return !value.isEmpty && value != "unavailable"
         }
+    }
+
+    var preservedFormats: [PreservedFormat] {
+        var formats: [PreservedFormat] = []
+
+        if isAvailable(monolith) {
+            formats.append(.webpage)
+        }
+        if let image, isAvailable(image) {
+            formats.append(.screenshot(for: image))
+        }
+        if isAvailable(pdf) {
+            formats.append(.pdf)
+        }
+        if isAvailable(readable) {
+            formats.append(.readable)
+        }
+
+        return formats
+    }
+
+    private func isAvailable(_ value: String?) -> Bool {
+        guard let value else { return false }
+        return !value.isEmpty && value != "unavailable"
     }
 }
 
@@ -434,7 +524,7 @@ struct LinkwardenAPIClient {
         return response.response
     }
 
-    func preservedURL(for linkID: Int, format: Int = 4) async throws -> URL? {
+    func preservedURL(for linkID: Int, format: Int = PreservedFormat.webpage.rawValue, download: Bool = false) async throws -> URL? {
         let response = try await send(
             path: "/api/v1/preserved/token",
             queryItems: [
@@ -443,7 +533,13 @@ struct LinkwardenAPIClient {
             ],
             responseType: ResponseEnvelope<PreservedFormatURL>.self
         )
-        return URL(string: response.response.url)
+        guard var components = URLComponents(string: response.response.url) else {
+            return nil
+        }
+        if download {
+            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "download", value: "1")]
+        }
+        return components.url
     }
 
     private func send<Response: Decodable>(
