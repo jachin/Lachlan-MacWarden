@@ -98,14 +98,27 @@ final class LinkwardenStore {
     private var credentials: LinkwardenCredentials?
     private let session: URLSession
     private let libraryCache: LinkwardenLibraryCache?
+    private let preservedFormatDestinationProvider: @MainActor (String) -> URL?
+    private let fileOpener: @MainActor (URL) -> Void
 
     init(
         credentials: LinkwardenCredentials? = nil,
         session: URLSession = .shared,
-        libraryCache: LinkwardenLibraryCache? = nil
+        libraryCache: LinkwardenLibraryCache? = nil,
+        preservedFormatDestinationProvider: @escaping @MainActor (String) -> URL? = { suggestedName in
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = suggestedName
+            guard panel.runModal() == .OK else { return nil }
+            return panel.url
+        },
+        fileOpener: @escaping @MainActor (URL) -> Void = { url in
+            NSWorkspace.shared.open(url)
+        }
     ) {
         self.session = session
         self.libraryCache = libraryCache ?? (try? LinkwardenLibraryCache())
+        self.preservedFormatDestinationProvider = preservedFormatDestinationProvider
+        self.fileOpener = fileOpener
 
         if let credentials {
             self.credentials = credentials
@@ -290,11 +303,12 @@ final class LinkwardenStore {
         guard let selectedLink, let client else { return }
 
         do {
-            if let url = try await client.preservedURL(for: selectedLink.id, format: format.rawValue) {
-                NSWorkspace.shared.open(url)
-            } else {
-                statusMessage = "No preserved format URL was returned."
-            }
+            let data = try await client.preservedFormatData(for: selectedLink.id, format: format.rawValue)
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Linkwarden-\(selectedLink.id)-\(UUID().uuidString)")
+                .appendingPathExtension(format.fileExtension)
+            try data.write(to: url, options: .atomic)
+            fileOpener(url)
         } catch {
             handle(error)
         }
@@ -303,12 +317,13 @@ final class LinkwardenStore {
     func downloadSelectedPreservedFormat(_ format: PreservedFormat) async {
         guard let selectedLink, let client else { return }
 
+        let suggestedName = "Linkwarden-\(selectedLink.id).\(format.fileExtension)"
+        guard let destination = preservedFormatDestinationProvider(suggestedName) else { return }
+
         do {
-            if let url = try await client.preservedURL(for: selectedLink.id, format: format.rawValue, download: true) {
-                NSWorkspace.shared.open(url)
-            } else {
-                statusMessage = "No preserved format download URL was returned."
-            }
+            let data = try await client.preservedFormatData(for: selectedLink.id, format: format.rawValue)
+            try data.write(to: destination, options: .atomic)
+            statusMessage = "Downloaded preserved format."
         } catch {
             handle(error)
         }

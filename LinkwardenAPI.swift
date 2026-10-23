@@ -65,6 +65,21 @@ enum PreservedFormat: Int, Identifiable, Sendable {
         }
     }
 
+    var fileExtension: String {
+        switch self {
+        case .screenshotPNG:
+            "png"
+        case .screenshotJPEG:
+            "jpg"
+        case .pdf:
+            "pdf"
+        case .readable:
+            "json"
+        case .webpage:
+            "html"
+        }
+    }
+
     var openAccessibilityLabel: LocalizedStringResource {
         switch self {
         case .screenshotPNG, .screenshotJPEG:
@@ -524,22 +539,25 @@ struct LinkwardenAPIClient {
         return response.response
     }
 
-    func preservedURL(for linkID: Int, format: Int = PreservedFormat.webpage.rawValue, download: Bool = false) async throws -> URL? {
-        let response = try await send(
-            path: "/api/v1/preserved/token",
+    func preservedFormatData(for linkID: Int, format: Int) async throws -> Data {
+        var request = try request(
+            path: "/api/v1/archives/\(linkID)",
             queryItems: [
-                URLQueryItem(name: "linkId", value: String(linkID)),
                 URLQueryItem(name: "format", value: String(format))
-            ],
-            responseType: ResponseEnvelope<PreservedFormatURL>.self
+            ]
         )
-        guard var components = URLComponents(string: response.response.url) else {
-            return nil
+        request.setValue("Bearer \(credentials.apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw LinkwardenAPIError.invalidResponse
         }
-        if download {
-            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "download", value: "1")]
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            let message = String(data: data, encoding: .utf8) ?? HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+            throw LinkwardenAPIError.serverStatus(httpResponse.statusCode, message)
         }
-        return components.url
+        return data
     }
 
     private func send<Response: Decodable>(

@@ -14,6 +14,72 @@ struct Lachlan_MacWardenApp: App {
             ContentView(store: store)
         }
         .windowResizability(.contentMinSize)
+        .commands {
+            LinkwardenCommands(store: store)
+        }
+    }
+}
+
+@MainActor
+private struct LinkwardenCommands: Commands {
+    let store: LinkwardenStore
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button {
+                store.prepareAddLink()
+            } label: {
+                Label("New Link", systemImage: "plus")
+            }
+            .keyboardShortcut("n", modifiers: .command)
+        }
+
+        CommandMenu("Link") {
+            Button {
+                Task { await store.prepareEditSelectedLink() }
+            } label: {
+                Label("Edit", systemImage: "square.and.pencil")
+            }
+            .disabled(store.selectedLink == nil)
+
+            Button(role: .destructive) {
+                Task { await store.deleteSelectedLink() }
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .disabled(store.selectedLink == nil)
+
+            Divider()
+
+            Button {
+                Task { await store.refreshSelectedLinkPreservedFormats() }
+            } label: {
+                Label("Preserve", systemImage: "arrow.clockwise")
+            }
+            .disabled(store.selectedLink == nil)
+
+            Menu("Open Preserved Format") {
+                ForEach(store.selectedLink?.preservedFormats ?? []) { format in
+                    Button {
+                        Task { await store.openSelectedPreservedFormat(format) }
+                    } label: {
+                        Label(format.title, systemImage: format.systemImage)
+                    }
+                }
+            }
+            .disabled(store.selectedLink?.preservedFormats.isEmpty != false)
+
+            Menu("Download Preserved Format") {
+                ForEach(store.selectedLink?.preservedFormats ?? []) { format in
+                    Button {
+                        Task { await store.downloadSelectedPreservedFormat(format) }
+                    } label: {
+                        Label(format.title, systemImage: format.systemImage)
+                    }
+                }
+            }
+            .disabled(store.selectedLink?.preservedFormats.isEmpty != false)
+        }
     }
 }
 
