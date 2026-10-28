@@ -1,6 +1,12 @@
 import Foundation
 import AppKit
+import OSLog
 import Security
+
+private let preservedFormatLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.example.LachlanMacWarden",
+    category: "PreservedFormats"
+)
 
 struct LinkwardenCredentials: Equatable {
     var baseURL: URL
@@ -11,6 +17,7 @@ enum LinkwardenAPIError: LocalizedError {
     case missingCredentials
     case invalidBaseURL
     case invalidResponse
+    case userContentDomainNotConfigured
     case serverStatus(Int, String)
     case decodingFailed(String)
 
@@ -22,11 +29,34 @@ enum LinkwardenAPIError: LocalizedError {
             "The Linkwarden server URL is not valid."
         case .invalidResponse:
             "The server returned an unexpected response."
+        case .userContentDomainNotConfigured:
+            "This Linkwarden server does not use a user content domain."
         case .serverStatus(let statusCode, let message):
             "Linkwarden returned HTTP \(statusCode): \(message)"
         case .decodingFailed(let message):
             "Could not read the Linkwarden response: \(message)"
         }
+    }
+}
+
+private func safePreservedFormatLogMessage(for error: Error) -> String {
+    guard let error = error as? LinkwardenAPIError else {
+        return "Transport failure"
+    }
+
+    return switch error {
+    case .missingCredentials:
+        "Missing credentials"
+    case .invalidBaseURL:
+        "Invalid server URL"
+    case .invalidResponse:
+        "Invalid server response"
+    case .userContentDomainNotConfigured:
+        "User content domain unavailable"
+    case .serverStatus(let statusCode, _):
+        "HTTP \(statusCode)"
+    case .decodingFailed:
+        "Response decoding failed"
     }
 }
 
@@ -50,6 +80,10 @@ enum PreservedFormat: Int, Identifiable, Sendable {
         case .webpage:
             "Webpage"
         }
+    }
+
+    var displayTitle: String {
+        String(localized: title)
     }
 
     var systemImage: String {
@@ -90,19 +124,6 @@ enum PreservedFormat: Int, Identifiable, Sendable {
             "Open Readable"
         case .webpage:
             "Open Webpage"
-        }
-    }
-
-    var downloadAccessibilityLabel: LocalizedStringResource {
-        switch self {
-        case .screenshotPNG, .screenshotJPEG:
-            "Download Screenshot"
-        case .pdf:
-            "Download PDF"
-        case .readable:
-            "Download Readable"
-        case .webpage:
-            "Download Webpage"
         }
     }
 
@@ -520,7 +541,15 @@ struct LinkwardenAPIClient {
     }
 
     func archiveLink(id: Int) async throws {
-        _ = try await send(path: "/api/v1/links/\(id)/archive", method: "PUT", responseType: ResponseEnvelope<String>.self)
+        preservedFormatLogger.notice("Queueing preservation for link ID \(id, privacy: .private)")
+
+        do {
+            _ = try await send(path: "/api/v1/links/\(id)/archive", method: "PUT", responseType: ResponseEnvelope<String>.self)
+            preservedFormatLogger.info("Preservation request accepted")
+        } catch {
+            preservedFormatLogger.error("Preservation request failed: \(safePreservedFormatLogMessage(for: error), privacy: .public)")
+            throw error
+        }
     }
 
     func deleteLink(id: Int) async throws {
@@ -540,6 +569,8 @@ struct LinkwardenAPIClient {
     }
 
     func preservedFormatData(for linkID: Int, format: Int) async throws -> Data {
+        preservedFormatLogger.notice("Downloading preserved format \(format, privacy: .public) for link ID \(linkID, privacy: .private)")
+
         var request = try request(
             path: "/api/v1/archives/\(linkID)",
             queryItems: [
@@ -555,9 +586,40 @@ struct LinkwardenAPIClient {
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             let message = String(data: data, encoding: .utf8) ?? HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+            preservedFormatLogger.error("Preserved-format download failed with HTTP \(httpResponse.statusCode, privacy: .public)")
             throw LinkwardenAPIError.serverStatus(httpResponse.statusCode, message)
         }
+        preservedFormatLogger.info("Preserved-format download completed")
         return data
+    }
+
+    func preservedFormatURL(for linkID: Int, format: Int) async throws -> URL {
+        preservedFormatLogger.notice("Creating browser URL for preserved format \(format, privacy: .public) on link ID \(linkID, privacy: .private)")
+
+        do {
+            let response = try await send(
+                path: "/api/v1/preserved/token",
+                queryItems: [
+                    URLQueryItem(name: "linkId", value: String(linkID)),
+                    URLQueryItem(name: "format", value: String(format))
+                ],
+                responseType: ResponseEnvelope<PreservedFormatURL>.self
+            )
+
+            guard let url = URL(string: response.response.url) else {
+                preservedFormatLogger.error("Preserved-format URL response was invalid")
+                throw LinkwardenAPIError.invalidResponse
+            }
+            preservedFormatLogger.info("Browser URL created for preserved format")
+            return url
+        } catch let LinkwardenAPIError.serverStatus(statusCode, message)
+            where statusCode == 400 && message.contains("User content domain is not configured") {
+            preservedFormatLogger.notice("User content domain is unavailable; opening locally instead")
+            throw LinkwardenAPIError.userContentDomainNotConfigured
+        } catch {
+            preservedFormatLogger.error("Browser URL creation failed: \(safePreservedFormatLogMessage(for: error), privacy: .public)")
+            throw error
+        }
     }
 
     private func send<Response: Decodable>(

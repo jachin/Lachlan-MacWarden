@@ -1,6 +1,33 @@
 import AppKit
 import Foundation
 import Observation
+import OSLog
+
+private let linkwardenActionLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.example.LachlanMacWarden",
+    category: "Actions"
+)
+
+struct ActivityLogEntry: Identifiable, Equatable {
+    enum Level: Equatable {
+        case info
+        case error
+
+        var systemImage: String {
+            switch self {
+            case .info:
+                "info.circle"
+            case .error:
+                "exclamationmark.triangle"
+            }
+        }
+    }
+
+    let id = UUID()
+    let timestamp: Date
+    let message: String
+    let level: Level
+}
 
 @MainActor
 @Observable
@@ -13,11 +40,22 @@ final class LinkwardenStore {
     var selectedScope: LinkScope = .all
     var selectedLink: LinkwardenLink?
     var searchText = ""
-    var statusMessage: String?
+    var statusMessage: String? {
+        didSet {
+            let level = nextStatusMessageLevel
+            nextStatusMessageLevel = .info
+            guard statusMessage != oldValue, let statusMessage else { return }
+            appendActivity(message: statusMessage, level: level)
+        }
+    }
+    private(set) var activityLog: [ActivityLogEntry] = []
     var isLoading = false
     var isAddingLink = false
     var isEditingLink = false
     var isUpdatingLink = false
+    var isPreservingSelectedLink = false
+    var isOpeningPreservedFormat = false
+    var isPreserveConfirmationPresented = false
     private var editingBaseline: LinkwardenLink?
     var isEmptyCollectionsToolPresented = false
     var emptyCollectionsStep: EmptyCollectionsStep = .scan
@@ -99,7 +137,8 @@ final class LinkwardenStore {
     private let session: URLSession
     private let libraryCache: LinkwardenLibraryCache?
     private let preservedFormatDestinationProvider: @MainActor (String) -> URL?
-    private let fileOpener: @MainActor (URL) -> Void
+    private let preservedFormatOpener: @MainActor (URL) -> Void
+    private var nextStatusMessageLevel: ActivityLogEntry.Level = .info
 
     init(
         credentials: LinkwardenCredentials? = nil,
@@ -111,14 +150,14 @@ final class LinkwardenStore {
             guard panel.runModal() == .OK else { return nil }
             return panel.url
         },
-        fileOpener: @escaping @MainActor (URL) -> Void = { url in
+        preservedFormatOpener: @escaping @MainActor (URL) -> Void = { url in
             NSWorkspace.shared.open(url)
         }
     ) {
         self.session = session
         self.libraryCache = libraryCache ?? (try? LinkwardenLibraryCache())
         self.preservedFormatDestinationProvider = preservedFormatDestinationProvider
-        self.fileOpener = fileOpener
+        self.preservedFormatOpener = preservedFormatOpener
 
         if let credentials {
             self.credentials = credentials
@@ -170,6 +209,7 @@ final class LinkwardenStore {
     }
 
     func connect() async {
+        appendActivity(message: "Connecting to Linkwarden.")
         do {
             let credentials = try LinkwardenCredentials.normalized(baseURLString: serverURLString, apiKey: apiKey)
             try credentialStore.save(credentials)
@@ -178,6 +218,7 @@ final class LinkwardenStore {
             apiKey = credentials.apiKey
             isConnected = true
             statusMessage = nil
+            appendActivity(message: "Connected to Linkwarden.")
             restoreCachedLibrary()
             await refreshAll()
         } catch {
@@ -186,6 +227,7 @@ final class LinkwardenStore {
     }
 
     func disconnect() {
+        appendActivity(message: "Disconnected from Linkwarden.")
         credentialStore.clear()
         credentials = nil
         apiKey = ""
@@ -204,6 +246,7 @@ final class LinkwardenStore {
             return
         }
 
+        appendActivity(message: "Refreshing links, collections, and tags.")
         isLoading = true
         defer { isLoading = false }
 
@@ -235,6 +278,7 @@ final class LinkwardenStore {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
         }
+        appendActivity(message: "Loading links for \(scopeTitle).")
         isLoading = true
         defer { isLoading = false }
 
@@ -249,6 +293,7 @@ final class LinkwardenStore {
     func selectScope(_ scope: LinkScope) async {
         selectedScope = scope
         selectedLink = nil
+        appendActivity(message: "Selected \(scopeTitle).")
         await loadLinks()
     }
 
@@ -258,6 +303,7 @@ final class LinkwardenStore {
             return
         }
 
+        appendActivity(message: "Adding a link.")
         do {
             let createdLink = try await client.createLink(addDraft)
             addDraft = NewLinkDraft(collection: selectedCollection)
@@ -270,13 +316,25 @@ final class LinkwardenStore {
         }
     }
 
+    func requestSelectedLinkPreservation() {
+        guard let selectedLink, !isPreservingSelectedLink else { return }
+
+        if selectedLink.isPreserved {
+            isPreserveConfirmationPresented = true
+        } else {
+            Task { await refreshSelectedLinkPreservedFormats() }
+        }
+    }
+
     func refreshSelectedLinkPreservedFormats() async {
-        guard let selectedLink, let client else { return }
+        guard let selectedLink, let client, !isPreservingSelectedLink else { return }
+
+        isPreservingSelectedLink = true
+        defer { isPreservingSelectedLink = false }
 
         do {
             try await client.archiveLink(id: selectedLink.id)
             statusMessage = "Queued preservation for \(selectedLink.displayName)."
-            await refreshAll()
         } catch {
             handle(error)
         }
@@ -300,30 +358,26 @@ final class LinkwardenStore {
     }
 
     func openSelectedPreservedFormat(_ format: PreservedFormat) async {
-        guard let selectedLink, let client else { return }
+        guard let selectedLink, let client, !isOpeningPreservedFormat else { return }
+
+        isOpeningPreservedFormat = true
+        defer { isOpeningPreservedFormat = false }
 
         do {
-            let data = try await client.preservedFormatData(for: selectedLink.id, format: format.rawValue)
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Linkwarden-\(selectedLink.id)-\(UUID().uuidString)")
-                .appendingPathExtension(format.fileExtension)
-            try data.write(to: url, options: .atomic)
-            fileOpener(url)
-        } catch {
-            handle(error)
-        }
-    }
+            let url = try await client.preservedFormatURL(for: selectedLink.id, format: format.rawValue)
+            preservedFormatOpener(url)
+        } catch LinkwardenAPIError.userContentDomainNotConfigured {
+            let suggestedName = selectedLink.preservedFormatFilename(for: format)
+            guard let destination = preservedFormatDestinationProvider(suggestedName) else { return }
 
-    func downloadSelectedPreservedFormat(_ format: PreservedFormat) async {
-        guard let selectedLink, let client else { return }
-
-        let suggestedName = "Linkwarden-\(selectedLink.id).\(format.fileExtension)"
-        guard let destination = preservedFormatDestinationProvider(suggestedName) else { return }
-
-        do {
-            let data = try await client.preservedFormatData(for: selectedLink.id, format: format.rawValue)
-            try data.write(to: destination, options: .atomic)
-            statusMessage = "Downloaded preserved format."
+            do {
+                let data = try await client.preservedFormatData(for: selectedLink.id, format: format.rawValue)
+                try data.write(to: destination, options: .atomic)
+                preservedFormatOpener(destination)
+                statusMessage = "Opened \(format.displayTitle) from \(destination.lastPathComponent)."
+            } catch {
+                handle(error)
+            }
         } catch {
             handle(error)
         }
@@ -1111,7 +1165,20 @@ final class LinkwardenStore {
     }
 
     private func handle(_ error: Error) {
+        linkwardenActionLogger.error("Linkwarden action failed")
+        nextStatusMessageLevel = .error
         statusMessage = error.localizedDescription
+    }
+
+    func clearActivityLog() {
+        activityLog = []
+    }
+
+    private func appendActivity(message: String, level: ActivityLogEntry.Level = .info) {
+        activityLog.append(ActivityLogEntry(timestamp: .now, message: message, level: level))
+        if activityLog.count > 500 {
+            activityLog.removeFirst(activityLog.count - 500)
+        }
     }
 
     private func advanceTagMergeSuggestion() {
@@ -1689,6 +1756,19 @@ private extension String {
     nonisolated var nilIfBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+private extension LinkwardenLink {
+    func preservedFormatFilename(for format: PreservedFormat) -> String {
+        let invalidCharacters = CharacterSet(charactersIn: "/:\\")
+        let sanitizedName = displayName
+            .components(separatedBy: invalidCharacters)
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let name = sanitizedName.isEmpty ? "Linkwarden-\(id)" : "\(sanitizedName)-\(id)"
+        return "\(name).\(format.fileExtension)"
     }
 }
 

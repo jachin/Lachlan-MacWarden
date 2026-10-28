@@ -4,6 +4,8 @@ import SwiftUI
 @main
 struct Lachlan_MacWardenApp: App {
     @State private var store: LinkwardenStore
+    @AppStorage("activityLogIsVisible") private var isActivityLogPresented = false
+    @AppStorage("activityLogWidth") private var activityLogWidth = 320.0
 
     init() {
         _store = State(initialValue: UITestLinkwardenAPI.makeStore())
@@ -11,11 +13,18 @@ struct Lachlan_MacWardenApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(store: store)
+            ContentView(
+                store: store,
+                isActivityLogPresented: $isActivityLogPresented,
+                activityLogWidth: $activityLogWidth
+            )
         }
         .windowResizability(.contentMinSize)
         .commands {
-            LinkwardenCommands(store: store)
+            LinkwardenCommands(
+                store: store,
+                isActivityLogPresented: $isActivityLogPresented
+            )
         }
     }
 }
@@ -23,6 +32,7 @@ struct Lachlan_MacWardenApp: App {
 @MainActor
 private struct LinkwardenCommands: Commands {
     let store: LinkwardenStore
+    @Binding var isActivityLogPresented: Bool
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -32,6 +42,11 @@ private struct LinkwardenCommands: Commands {
                 Label("New Link", systemImage: "plus")
             }
             .keyboardShortcut("n", modifiers: .command)
+        }
+
+        CommandGroup(after: .sidebar) {
+            Toggle("Activity Log", isOn: $isActivityLogPresented)
+                .keyboardShortcut("l", modifiers: [.command, .option])
         }
 
         CommandMenu("Link") {
@@ -52,11 +67,11 @@ private struct LinkwardenCommands: Commands {
             Divider()
 
             Button {
-                Task { await store.refreshSelectedLinkPreservedFormats() }
+                store.requestSelectedLinkPreservation()
             } label: {
-                Label("Preserve", systemImage: "arrow.clockwise")
+                Label("Preserve Again…", systemImage: "arrow.clockwise")
             }
-            .disabled(store.selectedLink == nil)
+            .disabled(store.selectedLink == nil || store.isPreservingSelectedLink)
 
             Menu("Open Preserved Format") {
                 ForEach(store.selectedLink?.preservedFormats ?? []) { format in
@@ -67,18 +82,8 @@ private struct LinkwardenCommands: Commands {
                     }
                 }
             }
-            .disabled(store.selectedLink?.preservedFormats.isEmpty != false)
+            .disabled(store.selectedLink?.preservedFormats.isEmpty != false || store.isOpeningPreservedFormat)
 
-            Menu("Download Preserved Format") {
-                ForEach(store.selectedLink?.preservedFormats ?? []) { format in
-                    Button {
-                        Task { await store.downloadSelectedPreservedFormat(format) }
-                    } label: {
-                        Label(format.title, systemImage: format.systemImage)
-                    }
-                }
-            }
-            .disabled(store.selectedLink?.preservedFormats.isEmpty != false)
         }
     }
 }

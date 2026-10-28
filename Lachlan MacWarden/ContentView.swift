@@ -2,15 +2,27 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var store: LinkwardenStore
+    @Binding private var isActivityLogPresented: Bool
+    @Binding private var activityLogWidth: Double
 
-    init(store: LinkwardenStore) {
+    init(
+        store: LinkwardenStore,
+        isActivityLogPresented: Binding<Bool>,
+        activityLogWidth: Binding<Double>
+    ) {
         _store = State(initialValue: store)
+        _isActivityLogPresented = isActivityLogPresented
+        _activityLogWidth = activityLogWidth
     }
 
     var body: some View {
         Group {
             if store.isConnected {
-                LinkwardenWorkspaceView(store: store)
+                LinkwardenWorkspaceView(
+                    store: store,
+                    isActivityLogPresented: $isActivityLogPresented,
+                    activityLogWidth: $activityLogWidth
+                )
             } else {
                 ConnectionView(store: store)
             }
@@ -66,17 +78,20 @@ private struct ConnectionView: View {
 
 private struct LinkwardenWorkspaceView: View {
     @Bindable var store: LinkwardenStore
+    @Binding var isActivityLogPresented: Bool
+    @Binding var activityLogWidth: Double
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(store: store)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-        } content: {
-            LinkListView(store: store)
-                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
-        } detail: {
-            LinkDetailView(store: store)
-        }
+        HSplitView {
+            NavigationSplitView {
+                SidebarView(store: store)
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            } content: {
+                LinkListView(store: store)
+                    .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+            } detail: {
+                LinkDetailView(store: store)
+            }
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "Search links")
         .onSubmit(of: .search) {
             Task { await store.loadLinks() }
@@ -108,7 +123,18 @@ private struct LinkwardenWorkspaceView: View {
         .sheet(isPresented: $store.isLinkDeduplicationPresented) {
             LinkDeduplicationToolView(store: store)
         }
-        .toolbar {
+        .confirmationDialog(
+            "Regenerate preserved formats?",
+            isPresented: $store.isPreserveConfirmationPresented
+        ) {
+            Button("Preserve Again", role: .destructive) {
+                Task { await store.refreshSelectedLinkPreservedFormats() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the existing preserved copies and rebuilds them from the live page. The new copies are queued and may take time to appear.")
+        }
+            .toolbar {
             ToolbarItemGroup {
                 Menu {
                     Button {
@@ -171,7 +197,93 @@ private struct LinkwardenWorkspaceView: View {
                     Label("Add Link", systemImage: "plus")
                 }
             }
+            }
+
+            if isActivityLogPresented {
+                ActivityLogView(
+                    entries: store.activityLog,
+                    preferredWidth: $activityLogWidth,
+                    clearAction: store.clearActivityLog
+                )
+                .frame(minWidth: 240, idealWidth: activityLogWidth, maxWidth: 520)
+            }
         }
+    }
+}
+
+private struct ActivityLogView: View {
+    let entries: [ActivityLogEntry]
+    @Binding var preferredWidth: Double
+    let clearAction: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Label("Activity Log", systemImage: "text.alignleft")
+                    .font(.headline)
+                Spacer()
+                Button("Clear", action: clearAction)
+                    .disabled(entries.isEmpty)
+            }
+            .padding()
+
+            Divider()
+
+            if entries.isEmpty {
+                ContentUnavailableView(
+                    "No Activity Yet",
+                    systemImage: "clock",
+                    description: Text("Messages about app activity and server communication appear here.")
+                )
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(entries.reversed()) { entry in
+                            ActivityLogRow(entry: entry)
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+        .accessibilityIdentifier("activityLogPane")
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        saveWidth(proxy.size.width)
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        saveWidth(width)
+                    }
+            }
+        }
+    }
+
+    private func saveWidth(_ width: CGFloat) {
+        guard (240...520).contains(width) else { return }
+        preferredWidth = Double(width)
+    }
+}
+
+private struct ActivityLogRow: View {
+    let entry: ActivityLogEntry
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: entry.level.systemImage)
+                .foregroundStyle(entry.level == .error ? .red : .secondary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.message)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(entry.timestamp, format: .dateTime.hour().minute().second())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -250,10 +362,15 @@ private struct LinkListView: View {
     @Bindable var store: LinkwardenStore
 
     var body: some View {
-        List(selection: $store.selectedLink) {
+        List(selection: Binding(
+            get: { store.selectedLink?.id },
+            set: { selectedLinkID in
+                store.selectedLink = store.filteredLinks.first { $0.id == selectedLinkID }
+            }
+        )) {
             ForEach(store.filteredLinks) { link in
                 LinkRowView(link: link)
-                    .tag(link)
+                    .tag(link.id)
             }
         }
         .overlay {
@@ -1674,14 +1791,13 @@ private struct LinkDetailView: View {
 
                         PreservedFormatsSection(
                             formats: link.preservedFormats,
+                            isPreserving: store.isPreservingSelectedLink,
+                            isOpening: store.isOpeningPreservedFormat,
                             refresh: {
-                                Task { await store.refreshSelectedLinkPreservedFormats() }
+                                store.requestSelectedLinkPreservation()
                             },
                             open: { format in
                                 Task { await store.openSelectedPreservedFormat(format) }
-                            },
-                            download: { format in
-                                Task { await store.downloadSelectedPreservedFormat(format) }
                             }
                         )
 
@@ -1718,9 +1834,10 @@ private struct LinkDetailView: View {
 
 private struct PreservedFormatsSection: View {
     let formats: [PreservedFormat]
+    let isPreserving: Bool
+    let isOpening: Bool
     let refresh: () -> Void
     let open: (PreservedFormat) -> Void
-    let download: (PreservedFormat) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1731,7 +1848,8 @@ private struct PreservedFormatsSection: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Refresh Preserved Formats")
+                .disabled(isPreserving)
+                .accessibilityLabel(isPreserving ? "Preservation is being queued" : "Preserve formats again")
                 Spacer()
             }
 
@@ -1743,8 +1861,8 @@ private struct PreservedFormatsSection: View {
                     ForEach(formats) { format in
                         PreservedFormatRow(
                             format: format,
-                            open: { open(format) },
-                            download: { download(format) }
+                            isOpening: isOpening,
+                            open: { open(format) }
                         )
                         if format != formats.last {
                             Divider()
@@ -1760,23 +1878,18 @@ private struct PreservedFormatsSection: View {
 
 private struct PreservedFormatRow: View {
     let format: PreservedFormat
+    let isOpening: Bool
     let open: () -> Void
-    let download: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             Label(format.title, systemImage: format.systemImage)
             Spacer()
-            Button(action: download) {
-                Image(systemName: "arrow.down.circle")
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(Text(format.downloadAccessibilityLabel))
-
             Button(action: open) {
                 Image(systemName: "arrow.up.forward.square")
             }
             .buttonStyle(.borderless)
+            .disabled(isOpening)
             .accessibilityLabel(Text(format.openAccessibilityLabel))
         }
         .padding(.horizontal, 12)
@@ -2016,5 +2129,9 @@ private struct FlowLayout: Layout {
 }
 
 #Preview {
-    ContentView(store: LinkwardenStore())
+    ContentView(
+        store: LinkwardenStore(),
+        isActivityLogPresented: .constant(true),
+        activityLogWidth: .constant(320)
+    )
 }

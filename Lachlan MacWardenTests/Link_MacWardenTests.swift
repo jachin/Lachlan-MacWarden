@@ -81,14 +81,6 @@ struct Lachlan_MacWardenTests {
             case ("PUT", "/api/v1/links/42/archive"):
                 recorder.recordArchiveRequest()
                 return try response(#"{"response":"queued"}"#, for: request)
-            case ("GET", "/api/v1/collections"):
-                return try response(#"{"response":[]}"#, for: request)
-            case ("GET", "/api/v1/tags"):
-                return try response(#"{"data":{"nextCursor":null,"tags":[]}}"#, for: request)
-            case ("GET", "/api/v1/search"):
-                return try response(#"{"data":{"nextCursor":null,"links":[]}}"#, for: request)
-            case ("GET", "/api/v1/links"):
-                return try response(#"{"response":[]}"#, for: request)
             default:
                 throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
             }
@@ -99,24 +91,50 @@ struct Lachlan_MacWardenTests {
         await store.refreshSelectedLinkPreservedFormats()
 
         #expect(recorder.archiveRequestCount == 1)
+        #expect(store.statusMessage == "Queued preservation for Preserved Link.")
     }
 
-    @Test func storeOpensAndDownloadsAvailablePreservedFormatsThroughMockAPI() async throws {
+    @Test func storeRequestsConfirmationBeforeReplacingExistingPreservedFormats() throws {
+        let store = LinkwardenStore(
+            credentials: LinkwardenCredentials(
+                baseURL: try #require(URL(string: "https://linkwarden.example.com")),
+                apiKey: "test-token"
+            )
+        )
+        store.selectedLink = preservedTestLink()
+
+        store.requestSelectedLinkPreservation()
+
+        #expect(store.isPreserveConfirmationPresented)
+    }
+
+    @Test func storeFallsBackToAUserSelectedCopyWithoutAUserContentDomain() async throws {
         let recorder = PreservedFormatActionRecorder()
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LinkwardenPreservedFormatTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("LinkwardenPreservedFormatFallbackTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let credentials = LinkwardenCredentials(
+            baseURL: try #require(URL(string: "https://linkwarden.example.com")),
+            apiKey: "test-token"
+        )
         let session = makeSession { request in
             try requireBearerAuthorization(in: request)
-            try requireMockCondition(request.url?.path == "/api/v1/archives/42")
-            let components = URLComponents(url: try requireURL(in: request), resolvingAgainstBaseURL: false)
-            let rawFormat = try requireValue(components?.queryItems?.first { $0.name == "format" }?.value)
-            let format = try requireValue(Int(rawFormat))
-            recorder.recordPreservedFormatRequest(format)
-            return try response("format-\(format)", for: request)
+
+            switch request.url?.path {
+            case "/api/v1/preserved/token":
+                return try response(
+                    #"{ "response": "User content domain is not configured." }"#,
+                    for: request,
+                    statusCode: 400
+                )
+            case "/api/v1/archives/42":
+                recorder.recordPreservedFormatRequest(PreservedFormat.webpage.rawValue)
+                return try response("webpage archive", for: request)
+            default:
+                throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
+            }
         }
         let store = LinkwardenStore(
             credentials: credentials,
@@ -126,10 +144,60 @@ struct Lachlan_MacWardenTests {
                 recorder.recordDownloadDestination(destination)
                 return destination
             },
-            fileOpener: { url in
-                guard let data = try? Data(contentsOf: url) else { return }
-                recorder.recordOpenedFile(url, data: data)
+            preservedFormatOpener: { url in
+                recorder.recordOpenedURL(url)
                 try? FileManager.default.removeItem(at: url)
+            }
+        )
+        store.selectedLink = preservedTestLink()
+
+        await store.openSelectedPreservedFormat(.webpage)
+
+        #expect(recorder.requestedFormats == [PreservedFormat.webpage.rawValue])
+        #expect(recorder.openedURLs.last?.pathExtension == "html")
+        #expect(store.statusMessage == "Opened Webpage from Preserved Link-42.html.")
+    }
+
+    @Test func storeOpensWithSignedURLsAndDownloadsAvailableFormatsThroughMockAPI() async throws {
+        let recorder = PreservedFormatActionRecorder()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LinkwardenPreservedFormatTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            try requireBearerAuthorization(in: request)
+            let components = URLComponents(url: try requireURL(in: request), resolvingAgainstBaseURL: false)
+            let rawFormat = try requireValue(components?.queryItems?.first { $0.name == "format" }?.value)
+            let format = try requireValue(Int(rawFormat))
+
+            switch request.url?.path {
+            case "/api/v1/preserved/token":
+                try requireMockCondition(
+                    components?.queryItems?.first { $0.name == "linkId" }?.value == "42"
+                )
+                return try response(
+                    #"{ "response": { "url": "https://usercontent.example.com/api/v1/preserved/view?format=\#(format)" } }"#,
+                    for: request
+                )
+            case "/api/v1/archives/42":
+                recorder.recordPreservedFormatRequest(format)
+                return try response("format-\(format)", for: request)
+            default:
+                throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
+            }
+        }
+        let store = LinkwardenStore(
+            credentials: credentials,
+            session: session,
+            preservedFormatDestinationProvider: { suggestedName in
+                let destination = directory.appendingPathComponent(suggestedName)
+                recorder.recordDownloadDestination(destination)
+                return destination
+            },
+            preservedFormatOpener: { url in
+                recorder.recordOpenedURL(url)
             }
         )
         let formats = preservedTestLink().preservedFormats
@@ -140,14 +208,16 @@ struct Lachlan_MacWardenTests {
             await store.downloadSelectedPreservedFormat(format)
         }
 
-        #expect(recorder.requestedFormats == formats.flatMap { [$0.rawValue, $0.rawValue] })
-        #expect(recorder.openedFiles == [
+        #expect(recorder.requestedFormats == formats.map(\.rawValue))
+        #expect(recorder.openedURLs == formats.map {
+            URL(string: "https://usercontent.example.com/api/v1/preserved/view?format=\($0.rawValue)")!
+        })
+        #expect(recorder.downloadedFiles == [
             "html": Data("format-4".utf8),
             "jpg": Data("format-1".utf8),
             "pdf": Data("format-2".utf8),
             "json": Data("format-3".utf8)
         ])
-        #expect(recorder.downloadedFiles == recorder.openedFiles)
     }
 
     @Test func clientFetchesCollectionsAndTags() async throws {
@@ -908,7 +978,7 @@ private final class PreservedFormatActionRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var archiveRequests = 0
     private var formats: [Int] = []
-    private var opened: [String: Data] = [:]
+    private var openedPreservedURLs: [URL] = []
     private var downloadDestinations: [URL] = []
 
     var archiveRequestCount: Int {
@@ -919,8 +989,8 @@ private final class PreservedFormatActionRecorder: @unchecked Sendable {
         lock.withLock { formats }
     }
 
-    var openedFiles: [String: Data] {
-        lock.withLock { opened }
+    var openedURLs: [URL] {
+        lock.withLock { openedPreservedURLs }
     }
 
     var downloadedFiles: [String: Data] {
@@ -944,9 +1014,9 @@ private final class PreservedFormatActionRecorder: @unchecked Sendable {
         }
     }
 
-    func recordOpenedFile(_ url: URL, data: Data) {
+    func recordOpenedURL(_ url: URL) {
         lock.withLock {
-            opened[url.pathExtension] = data
+            openedPreservedURLs.append(url)
         }
     }
 
