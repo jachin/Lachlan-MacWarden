@@ -26,6 +26,33 @@ struct Lachlan_MacWardenApp: App {
                 isActivityLogPresented: $isActivityLogPresented
             )
         }
+
+        Settings {
+            PreferencesView(store: store)
+        }
+    }
+}
+
+private struct PreferencesView: View {
+    let store: LinkwardenStore
+
+    var body: some View {
+        Form {
+            Section("Dead Link Checker") {
+                Text("Failed URLs are cached for one day so repeated scans do not retest them.")
+                    .foregroundStyle(.secondary)
+
+                Button(role: .destructive) {
+                    store.clearDeadLinkCache()
+                } label: {
+                    Label("Clear Dead Link Cache", systemImage: "trash")
+                }
+                .accessibilityIdentifier("clearDeadLinkCacheButton")
+            }
+        }
+        .formStyle(.grouped)
+        .scenePadding()
+        .frame(width: 420)
     }
 }
 

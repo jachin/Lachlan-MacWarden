@@ -123,6 +123,9 @@ private struct LinkwardenWorkspaceView: View {
         .sheet(isPresented: $store.isLinkDeduplicationPresented) {
             LinkDeduplicationToolView(store: store)
         }
+        .sheet(isPresented: $store.isDeadLinkToolPresented) {
+            DeadLinkToolView(store: store)
+        }
         .confirmationDialog(
             "Regenerate preserved formats?",
             isPresented: $store.isPreserveConfirmationPresented
@@ -165,6 +168,13 @@ private struct LinkwardenWorkspaceView: View {
                         Label("Deduplicate Links", systemImage: "link.badge.plus")
                     }
                     .accessibilityIdentifier("deduplicateLinksButton")
+
+                    Button {
+                        store.prepareDeadLinkTool()
+                    } label: {
+                        Label("Find Dead Links", systemImage: "link.badge.xmark")
+                    }
+                    .accessibilityIdentifier("findDeadLinksButton")
 
                     Divider()
 
@@ -1900,78 +1910,335 @@ private struct PreservedFormatRow: View {
 private struct EditLinkView: View {
     @Bindable var store: LinkwardenStore
     @State private var name = ""
+    @State private var url = ""
+    @State private var description = ""
     @State private var selectedCollectionID = -1
     @State private var selectedTagIDs: Set<Int> = []
-
-    private var associatedTags: [LinkwardenTag] {
-        store.selectedLink?.tags ?? []
-    }
+    @State private var newTagNames: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Edit Link")
                 .font(.title2.weight(.semibold))
 
-            Form {
-                TextField("Name", text: $name)
+            LinkEditDetailsSection(name: $name, url: $url, description: $description)
 
-                Picker("Collection", selection: $selectedCollectionID) {
-                    Text("Unorganized").tag(-1)
-                    ForEach(store.collections) { collection in
-                        Text(collection.name).tag(collection.id)
-                    }
-                }
+            LinkEditOrganizationSection(
+                collections: store.collections,
+                tags: store.tags,
+                selectedCollectionID: $selectedCollectionID,
+                selectedTagIDs: $selectedTagIDs,
+                newTagNames: $newTagNames
+            )
 
-                Section("Tags") {
-                    if associatedTags.isEmpty {
-                        Text("No tags associated with this link")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ScrollView {
-                            FlowLayout(spacing: 8) {
-                                ForEach(associatedTags) { tag in
-                                    Toggle(tag.name, isOn: binding(for: tag))
-                                        .toggleStyle(.button)
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .frame(maxHeight: 150)
-                    }
-                }
-            }
-            .formStyle(.grouped)
-
-            HStack {
-                Spacer()
-                Button("Cancel") {
-                    store.cancelLinkEditing()
-                }
-                .disabled(store.isUpdatingLink)
-
-                Button {
+            EditLinkActions(
+                isUpdating: store.isUpdatingLink,
+                cancel: store.cancelLinkEditing,
+                save: {
                     let collection = store.collections.first { $0.id == selectedCollectionID }
-                    let tags = associatedTags.filter { selectedTagIDs.contains($0.id) }
-                    Task { await store.updateSelectedLink(name: name, collection: collection, tags: tags) }
-                } label: {
-                    Label("Save", systemImage: "checkmark")
+                    let tags = store.tags.filter { selectedTagIDs.contains($0.id) }
+                    Task {
+                        await store.updateSelectedLink(
+                            name: name,
+                            url: url,
+                            description: description,
+                            collection: collection,
+                            tags: tags,
+                            newTagNames: newTagNames
+                        )
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.isUpdatingLink)
-            }
+            )
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 580)
         .onAppear {
             if let link = store.selectedLink {
                 name = link.name ?? ""
+                url = link.url ?? ""
+                description = link.description ?? ""
                 selectedCollectionID = link.collection?.id ?? link.collectionId ?? -1
                 selectedTagIDs = Set((link.tags ?? []).map(\.id))
+                newTagNames = []
             }
         }
     }
+}
 
-    private func binding(for tag: LinkwardenTag) -> Binding<Bool> {
+private struct LinkEditDetailsSection: View {
+    @Binding var name: String
+    @Binding var url: String
+    @Binding var description: String
+
+    var body: some View {
+        GroupBox("Link Details") {
+            VStack(alignment: .leading, spacing: 14) {
+                LabeledTextField(
+                    title: "Name",
+                    prompt: "Give this link a title",
+                    text: $name
+                )
+                LabeledTextField(
+                    title: "URL",
+                    prompt: "https://example.com",
+                    text: $url,
+                    contentType: .URL
+                )
+                LabeledMultilineTextField(text: $description)
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+private struct LabeledTextField: View {
+    let title: LocalizedStringKey
+    let prompt: LocalizedStringKey
+    @Binding var text: String
+    var contentType: NSTextContentType?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.headline)
+
+            TextField(text: $text, prompt: Text(prompt)) {
+                EmptyView()
+            }
+            .textContentType(contentType)
+            .textFieldStyle(.roundedBorder)
+            .accessibilityLabel(Text(title))
+        }
+    }
+}
+
+private struct LabeledMultilineTextField: View {
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Description")
+                .font(.headline)
+
+            TextField(
+                text: $text,
+                prompt: Text("Add notes about this link"),
+                axis: .vertical
+            ) {
+                EmptyView()
+            }
+            .lineLimit(3...5)
+            .textFieldStyle(.roundedBorder)
+            .accessibilityLabel("Description")
+        }
+    }
+}
+
+private struct LinkEditOrganizationSection: View {
+    let collections: [LinkwardenCollection]
+    let tags: [LinkwardenTag]
+    @Binding var selectedCollectionID: Int
+    @Binding var selectedTagIDs: Set<Int>
+    @Binding var newTagNames: [String]
+
+    var body: some View {
+        GroupBox("Organization") {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Collection")
+                        .font(.headline)
+
+                    Picker("Collection", selection: $selectedCollectionID) {
+                        Text("Unorganized").tag(-1)
+                        ForEach(collections) { collection in
+                            Text(collection.name).tag(collection.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                TagTokenEditor(
+                    availableTags: tags,
+                    selectedTagIDs: $selectedTagIDs,
+                    newTagNames: $newTagNames
+                )
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+private struct TagTokenEditor: View {
+    let availableTags: [LinkwardenTag]
+    @Binding var selectedTagIDs: Set<Int>
+    @Binding var newTagNames: [String]
+    @State private var query = ""
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var matchingTags: [LinkwardenTag] {
+        var scoredTags: [(tag: LinkwardenTag, score: Int)] = []
+
+        for tag in availableTags {
+            if let score = TagFuzzyMatcher.score(query: trimmedQuery, candidate: tag.name) {
+                scoredTags.append((tag, score))
+            }
+        }
+
+        scoredTags.sort { lhs, rhs in
+            if lhs.score == rhs.score {
+                return lhs.tag.name.localizedCaseInsensitiveCompare(rhs.tag.name) == .orderedAscending
+            }
+            return lhs.score < rhs.score
+        }
+
+        return Array(scoredTags.prefix(8).map(\.tag))
+    }
+
+    private var hasMatchingTagName: Bool {
+        availableTags.contains { $0.name.compare(trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+            || newTagNames.contains { $0.compare(trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+    }
+
+    private var canCreateTag: Bool {
+        !trimmedQuery.isEmpty && !hasMatchingTagName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Tags")
+                .font(.headline)
+
+            TextField("Search or add a tag", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(addQuery)
+                .accessibilityLabel("Search or add a tag")
+
+            Text("Press Return to add a new tag, or select an existing tag from the list.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TagCheckboxList(
+                tags: matchingTags,
+                selectedTagIDs: $selectedTagIDs
+            )
+
+            TagTokenStrip(
+                availableTags: availableTags,
+                selectedTagIDs: $selectedTagIDs,
+                newTagNames: $newTagNames
+            )
+
+            Text("New tags will be created when you save this link.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .opacity(newTagNames.isEmpty ? 0 : 1)
+        }
+    }
+
+    private func addQuery() {
+        if let exactMatch = availableTags.first(where: {
+            $0.name.compare(trimmedQuery, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) {
+            select(exactMatch)
+        } else {
+            addNewTag()
+        }
+    }
+
+    private func select(_ tag: LinkwardenTag) {
+        selectedTagIDs.insert(tag.id)
+        query = ""
+    }
+
+    private func addNewTag() {
+        guard canCreateTag else { return }
+        newTagNames.append(trimmedQuery)
+        query = ""
+    }
+}
+
+private struct TagTokenStrip: View {
+    let availableTags: [LinkwardenTag]
+    @Binding var selectedTagIDs: Set<Int>
+    @Binding var newTagNames: [String]
+
+    var body: some View {
+        ScrollView {
+            if selectedTagIDs.isEmpty && newTagNames.isEmpty {
+                Text("No tags selected.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                FlowLayout(spacing: 6) {
+                    ForEach(availableTags.filter { selectedTagIDs.contains($0.id) }) { tag in
+                        TagToken(title: tag.name) {
+                            selectedTagIDs.remove(tag.id)
+                        }
+                    }
+
+                    ForEach(newTagNames, id: \.self) { name in
+                        TagToken(title: "\(name) (new)") {
+                            newTagNames.removeAll { $0 == name }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(height: 76)
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct TagToken: View {
+    let title: String
+    let remove: () -> Void
+
+    var body: some View {
+        Button(action: remove) {
+            HStack(spacing: 5) {
+                Text(title)
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .accessibilityLabel("Remove \(title)")
+    }
+}
+
+private struct TagCheckboxList: View {
+    let tags: [LinkwardenTag]
+    @Binding var selectedTagIDs: Set<Int>
+
+    var body: some View {
+        ScrollView {
+            if tags.isEmpty {
+                Text("No matching tags.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(tags) { tag in
+                        Toggle(tag.name, isOn: selectionBinding(for: tag))
+                            .toggleStyle(.checkbox)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(height: 132)
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func selectionBinding(for tag: LinkwardenTag) -> Binding<Bool> {
         Binding {
             selectedTagIDs.contains(tag.id)
         } set: { isSelected in
@@ -1980,6 +2247,50 @@ private struct EditLinkView: View {
             } else {
                 selectedTagIDs.remove(tag.id)
             }
+        }
+    }
+}
+
+private enum TagFuzzyMatcher {
+    static func score(query: String, candidate: String) -> Int? {
+        let normalizedQuery = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let normalizedCandidate = candidate.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+
+        guard !normalizedQuery.isEmpty else { return 0 }
+
+        var searchStart = normalizedCandidate.startIndex
+        var score = 0
+
+        for character in normalizedQuery {
+            guard let match = normalizedCandidate[searchStart...].firstIndex(of: character) else {
+                return nil
+            }
+
+            score += normalizedCandidate.distance(from: searchStart, to: match)
+            searchStart = normalizedCandidate.index(after: match)
+        }
+
+        return score
+    }
+}
+
+private struct EditLinkActions: View {
+    let isUpdating: Bool
+    let cancel: () -> Void
+    let save: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer()
+
+            Button("Cancel", action: cancel)
+                .disabled(isUpdating)
+
+            Button(action: save) {
+                Label("Save", systemImage: "checkmark")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isUpdating)
         }
     }
 }
@@ -2124,6 +2435,183 @@ private struct FlowLayout: Layout {
             elements.append((subview, size))
             width += size.width
             height = max(height, size.height)
+        }
+    }
+}
+
+private struct DeadLinkToolView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Label("Find Dead Links", systemImage: "link.badge.xmark")
+                .font(.title2.weight(.semibold))
+
+            switch store.deadLinkScanStep {
+            case .scan:
+                DeadLinkScanView(store: store)
+            case .review:
+                DeadLinkReviewView(store: store)
+            case .finished:
+                DeadLinkFinishedView(store: store)
+            }
+        }
+        .padding(24)
+        .frame(width: 640, height: 520)
+        .interactiveDismissDisabled(store.isScanningDeadLinks || store.isDeletingDeadLinkCopies)
+    }
+}
+
+private struct DeadLinkScanView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(spacing: 18) {
+            if store.isScanningDeadLinks {
+                VStack(alignment: .leading, spacing: 10) {
+                    ProgressView(
+                        value: Double(store.deadLinkScanProgress),
+                        total: Double(max(store.deadLinkScanTotal, 1))
+                    )
+                    Text("Checked \(store.deadLinkScanProgress) of \(store.deadLinkScanTotal) unique URLs.")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView(
+                    "Scan Links",
+                    systemImage: "link.badge.xmark",
+                    description: Text("Check every unique URL once and find responses with 4xx or 5xx status codes.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            HStack {
+                Button("Cancel") {
+                    store.cancelDeadLinkTool()
+                }
+                .disabled(store.isScanningDeadLinks)
+
+                Spacer()
+
+                Button {
+                    Task { await store.scanDeadLinks() }
+                } label: {
+                    Label("Scan", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isScanningDeadLinks)
+                .accessibilityIdentifier("scanDeadLinksButton")
+            }
+        }
+    }
+}
+
+private struct DeadLinkReviewView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        if let group = store.currentDeadLinkGroup {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Dead URL \(store.currentDeadLinkGroupIndex + 1) of \(store.deadLinkGroups.count)")
+                    .foregroundStyle(.secondary)
+
+                DeadLinkURLSection(group: group)
+
+                Text("\(group.links.count) Linkwarden \(group.links.count == 1 ? "link" : "links") use this URL. Deleting removes every copy.")
+                    .foregroundStyle(.secondary)
+
+                List(group.links) { link in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(link.displayName)
+                        Text("Link ID \(link.id)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxHeight: 190)
+
+                HStack {
+                    Button("Skip") {
+                        store.skipCurrentDeadLinkGroup()
+                    }
+                    .disabled(store.isDeletingDeadLinkCopies)
+
+                    Spacer()
+
+                    Button(role: .destructive) {
+                        Task { await store.deleteCurrentDeadLinkCopies() }
+                    } label: {
+                        Label("Delete All Copies", systemImage: "trash")
+                    }
+                    .disabled(store.isDeletingDeadLinkCopies)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("deleteDeadLinkCopiesButton")
+                }
+            }
+        }
+    }
+}
+
+private struct DeadLinkURLSection: View {
+    let group: DeadLinkGroup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("HTTP \(group.statusCode)", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                if group.wasCached {
+                    Text("Cached")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let destination = URL(string: group.url) {
+                Link(group.url, destination: destination)
+                    .textSelection(.enabled)
+            } else {
+                Text(group.url)
+                    .textSelection(.enabled)
+            }
+
+            Text(group.lastTestedAt, format: .dateTime.day().month().year().hour().minute())
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct DeadLinkFinishedView: View {
+    @Bindable var store: LinkwardenStore
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ContentUnavailableView(
+                store.deletedDeadLinkCount == 0 ? "No Dead Links Found" : "Dead Link Cleanup Finished",
+                systemImage: store.deletedDeadLinkCount == 0 ? "checkmark.circle" : "trash",
+                description: Text(
+                    store.deletedDeadLinkCount == 0
+                        ? "No URL returned a 4xx or 5xx response."
+                        : "Deleted \(store.deletedDeadLinkCount) Linkwarden links."
+                )
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Button("Close") {
+                    store.cancelDeadLinkTool()
+                }
+
+                Spacer()
+
+                Button {
+                    store.prepareDeadLinkTool()
+                } label: {
+                    Label("Scan Again", systemImage: "arrow.clockwise")
+                }
+            }
         }
     }
 }

@@ -135,3 +135,99 @@ final class LinkwardenLibraryCache {
         try modelContext.save()
     }
 }
+
+// A separate store lets this cache evolve independently from the library snapshot schema.
+enum LinkwardenBadURLCacheSchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version {
+        Schema.Version(1, 0, 0)
+    }
+
+    static var models: [any PersistentModel.Type] {
+        [CachedBadURL.self]
+    }
+
+    @Model
+    final class CachedBadURL {
+        @Attribute(.unique) var cacheKey: String
+        var serverURL: String
+        var url: String
+        var statusCode: Int
+        var lastTestedAt: Date
+
+        init(serverURL: String, url: String, statusCode: Int, lastTestedAt: Date) {
+            cacheKey = "\(serverURL)|\(url)"
+            self.serverURL = serverURL
+            self.url = url
+            self.statusCode = statusCode
+            self.lastTestedAt = lastTestedAt
+        }
+    }
+}
+
+struct CachedBadURLResult: Equatable, Sendable {
+    var url: String
+    var statusCode: Int
+    var lastTestedAt: Date
+}
+
+@MainActor
+final class LinkwardenBadURLCache {
+    private let modelContext: ModelContext
+
+    init(isStoredInMemory: Bool = false) throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: isStoredInMemory)
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: LinkwardenBadURLCacheSchemaV1.self),
+            configurations: configuration
+        )
+        modelContext = ModelContext(container)
+    }
+
+    func recentResults(serverURL: URL, since date: Date) -> [String: CachedBadURLResult] {
+        let normalizedServerURL = serverURL.absoluteString
+        let descriptor = FetchDescriptor<LinkwardenBadURLCacheSchemaV1.CachedBadURL>()
+        let cachedURLs = (try? modelContext.fetch(descriptor)) ?? []
+
+        return Dictionary(
+            uniqueKeysWithValues: cachedURLs.compactMap { cachedURL in
+                guard cachedURL.serverURL == normalizedServerURL, cachedURL.lastTestedAt >= date else {
+                    return nil
+                }
+                return (cachedURL.url, CachedBadURLResult(
+                    url: cachedURL.url,
+                    statusCode: cachedURL.statusCode,
+                    lastTestedAt: cachedURL.lastTestedAt
+                ))
+            }
+        )
+    }
+
+    func save(serverURL: URL, url: String, statusCode: Int, testedAt: Date = .now) throws {
+        let normalizedServerURL = serverURL.absoluteString
+        let cacheKey = "\(normalizedServerURL)|\(url)"
+        let descriptor = FetchDescriptor<LinkwardenBadURLCacheSchemaV1.CachedBadURL>()
+        let cachedURL = try modelContext.fetch(descriptor).first { $0.cacheKey == cacheKey }
+
+        if let cachedURL {
+            cachedURL.statusCode = statusCode
+            cachedURL.lastTestedAt = testedAt
+        } else {
+            modelContext.insert(LinkwardenBadURLCacheSchemaV1.CachedBadURL(
+                serverURL: normalizedServerURL,
+                url: url,
+                statusCode: statusCode,
+                lastTestedAt: testedAt
+            ))
+        }
+
+        try modelContext.save()
+    }
+
+    func removeAll() throws {
+        let descriptor = FetchDescriptor<LinkwardenBadURLCacheSchemaV1.CachedBadURL>()
+        for cachedURL in try modelContext.fetch(descriptor) {
+            modelContext.delete(cachedURL)
+        }
+        try modelContext.save()
+    }
+}

@@ -158,13 +158,8 @@ struct Lachlan_MacWardenTests {
         #expect(store.statusMessage == "Opened Webpage from Preserved Link-42.html.")
     }
 
-    @Test func storeOpensWithSignedURLsAndDownloadsAvailableFormatsThroughMockAPI() async throws {
+    @Test func storeOpensAllAvailablePreservedFormatsWithSignedURLs() async throws {
         let recorder = PreservedFormatActionRecorder()
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LinkwardenPreservedFormatTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
         let session = makeSession { request in
             try requireBearerAuthorization(in: request)
@@ -172,30 +167,20 @@ struct Lachlan_MacWardenTests {
             let rawFormat = try requireValue(components?.queryItems?.first { $0.name == "format" }?.value)
             let format = try requireValue(Int(rawFormat))
 
-            switch request.url?.path {
-            case "/api/v1/preserved/token":
-                try requireMockCondition(
-                    components?.queryItems?.first { $0.name == "linkId" }?.value == "42"
-                )
-                return try response(
-                    #"{ "response": { "url": "https://usercontent.example.com/api/v1/preserved/view?format=\#(format)" } }"#,
-                    for: request
-                )
-            case "/api/v1/archives/42":
-                recorder.recordPreservedFormatRequest(format)
-                return try response("format-\(format)", for: request)
-            default:
+            guard request.url?.path == "/api/v1/preserved/token" else {
                 throw TestAPIError.unexpectedRequest(request.url?.absoluteString ?? "missing URL")
             }
+            try requireMockCondition(
+                components?.queryItems?.first { $0.name == "linkId" }?.value == "42"
+            )
+            return try response(
+                #"{ "response": { "url": "https://usercontent.example.com/api/v1/preserved/view?format=\#(format)" } }"#,
+                for: request
+            )
         }
         let store = LinkwardenStore(
             credentials: credentials,
             session: session,
-            preservedFormatDestinationProvider: { suggestedName in
-                let destination = directory.appendingPathComponent(suggestedName)
-                recorder.recordDownloadDestination(destination)
-                return destination
-            },
             preservedFormatOpener: { url in
                 recorder.recordOpenedURL(url)
             }
@@ -205,19 +190,11 @@ struct Lachlan_MacWardenTests {
 
         for format in formats {
             await store.openSelectedPreservedFormat(format)
-            await store.downloadSelectedPreservedFormat(format)
         }
 
-        #expect(recorder.requestedFormats == formats.map(\.rawValue))
         #expect(recorder.openedURLs == formats.map {
             URL(string: "https://usercontent.example.com/api/v1/preserved/view?format=\($0.rawValue)")!
         })
-        #expect(recorder.downloadedFiles == [
-            "html": Data("format-4".utf8),
-            "jpg": Data("format-1".utf8),
-            "pdf": Data("format-2".utf8),
-            "json": Data("format-3".utf8)
-        ])
     }
 
     @Test func clientFetchesCollectionsAndTags() async throws {
@@ -493,7 +470,7 @@ struct Lachlan_MacWardenTests {
         store.selectedLink = link
 
         await store.prepareEditSelectedLink()
-        await store.updateSelectedLink(name: "My Edit", collection: nil, tags: [])
+        await store.updateSelectedLink(name: "My Edit", url: "https://example.com/current", description: "", collection: nil, tags: [])
 
         #expect(recorder.updateCount == 0)
         #expect(!store.isEditingLink)
@@ -521,6 +498,8 @@ struct Lachlan_MacWardenTests {
             case ("PUT", "/api/v1/links/42"):
                 let body = try request.jsonBody()
                 try requireMockCondition(body["name"] as? String == "My Edit")
+                try requireMockCondition(body["url"] as? String == "https://example.com/edited")
+                try requireMockCondition(body["description"] as? String == "Updated description")
                 recorder.recordUpdate()
                 return try response("""
                 {
@@ -548,7 +527,7 @@ struct Lachlan_MacWardenTests {
         store.selectedLink = link
 
         await store.prepareEditSelectedLink()
-        await store.updateSelectedLink(name: "My Edit", collection: nil, tags: [])
+        await store.updateSelectedLink(name: "My Edit", url: "https://example.com/edited", description: "Updated description", collection: nil, tags: [])
 
         #expect(recorder.linkFetchCount == 2)
         #expect(recorder.updateCount == 1)
@@ -624,11 +603,13 @@ struct Lachlan_MacWardenTests {
             try requireMockCondition(body["name"] as? String == "Renamed Link")
             try requireMockCondition(collection["id"] as? Int == 8)
             try requireMockCondition(collection["ownerId"] as? Int == 3)
-            try requireMockCondition(tags.count == 2)
+            try requireMockCondition(tags.count == 3)
             try requireMockCondition(tags.first?["id"] as? Int == 5)
             try requireMockCondition(tags.first?["name"] as? String == "swift")
-            try requireMockCondition(tags.last?["id"] as? Int == 11)
-            try requireMockCondition(tags.last?["name"] as? String == "api")
+            try requireMockCondition(tags[1]["id"] as? Int == 11)
+            try requireMockCondition(tags[1]["name"] as? String == "api")
+            try requireMockCondition(tags.last?["id"] == nil)
+            try requireMockCondition(tags.last?["name"] as? String == "new tag")
 
             return try response("""
             {
@@ -668,7 +649,7 @@ struct Lachlan_MacWardenTests {
             collection: LinkwardenCollection(id: 8, name: "Engineering", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 3, count: nil)
         )
 
-        let updatedLink = try await client.updateLink(link)
+        let updatedLink = try await client.updateLink(link, tags: link.tags, newTagNames: ["new tag"])
 
         #expect(updatedLink.name == "Renamed Link")
         #expect(updatedLink.collectionId == 8)

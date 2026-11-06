@@ -131,11 +131,21 @@ final class LinkwardenStore {
     var deletedDuplicateLinksCount = 0
     var isConnected = false
     var addDraft = NewLinkDraft()
+    var isDeadLinkToolPresented = false
+    var deadLinkScanStep: DeadLinkScanStep = .scan
+    var deadLinkGroups: [DeadLinkGroup] = []
+    var currentDeadLinkGroupIndex = 0
+    var isScanningDeadLinks = false
+    var isDeletingDeadLinkCopies = false
+    var deadLinkScanProgress = 0
+    var deadLinkScanTotal = 0
+    var deletedDeadLinkCount = 0
 
     private let credentialStore = LinkwardenCredentialStore()
     private var credentials: LinkwardenCredentials?
     private let session: URLSession
     private let libraryCache: LinkwardenLibraryCache?
+    private let badURLCache: LinkwardenBadURLCache?
     private let preservedFormatDestinationProvider: @MainActor (String) -> URL?
     private let preservedFormatOpener: @MainActor (URL) -> Void
     private var nextStatusMessageLevel: ActivityLogEntry.Level = .info
@@ -144,6 +154,7 @@ final class LinkwardenStore {
         credentials: LinkwardenCredentials? = nil,
         session: URLSession = .shared,
         libraryCache: LinkwardenLibraryCache? = nil,
+        badURLCache: LinkwardenBadURLCache? = nil,
         preservedFormatDestinationProvider: @escaping @MainActor (String) -> URL? = { suggestedName in
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggestedName
@@ -156,6 +167,7 @@ final class LinkwardenStore {
     ) {
         self.session = session
         self.libraryCache = libraryCache ?? (try? LinkwardenLibraryCache())
+        self.badURLCache = badURLCache ?? (try? LinkwardenBadURLCache())
         self.preservedFormatDestinationProvider = preservedFormatDestinationProvider
         self.preservedFormatOpener = preservedFormatOpener
 
@@ -828,6 +840,154 @@ final class LinkwardenStore {
         return collectionMergeSuggestions[currentCollectionMergeSuggestionIndex]
     }
 
+    func prepareDeadLinkTool() {
+        deadLinkScanStep = .scan
+        deadLinkGroups = []
+        currentDeadLinkGroupIndex = 0
+        deadLinkScanProgress = 0
+        deadLinkScanTotal = 0
+        deletedDeadLinkCount = 0
+        isDeadLinkToolPresented = true
+    }
+
+    func scanDeadLinks() async {
+        guard let client, let credentials else {
+            statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
+            return
+        }
+
+        isScanningDeadLinks = true
+        deadLinkScanProgress = 0
+        deadLinkGroups = []
+        defer { isScanningDeadLinks = false }
+
+        do {
+            let allLinks = try await client.allLinks()
+            let linksByURL = Dictionary(grouping: allLinks.compactMap { link -> (String, LinkwardenLink)? in
+                guard let url = link.url?.trimmingCharacters(in: .whitespacesAndNewlines), URL(string: url) != nil else {
+                    return nil
+                }
+                return (url, link)
+            }, by: \.0)
+            let recentBadURLs = badURLCache?.recentResults(
+                serverURL: credentials.baseURL,
+                since: .now.addingTimeInterval(-86_400)
+            ) ?? [:]
+
+            deadLinkScanTotal = linksByURL.count
+            var groups: [DeadLinkGroup] = []
+            for url in linksByURL.keys.sorted() {
+                guard let links = linksByURL[url] else { continue }
+                let linkCopies = links.map(\.1)
+
+                if let cachedResult = recentBadURLs[url] {
+                    groups.append(DeadLinkGroup(
+                        url: url,
+                        statusCode: cachedResult.statusCode,
+                        links: linkCopies,
+                        lastTestedAt: cachedResult.lastTestedAt,
+                        wasCached: true
+                    ))
+                } else if let statusCode = await deadLinkStatusCode(for: url) {
+                    try? badURLCache?.save(
+                        serverURL: credentials.baseURL,
+                        url: url,
+                        statusCode: statusCode
+                    )
+                    groups.append(DeadLinkGroup(
+                        url: url,
+                        statusCode: statusCode,
+                        links: linkCopies,
+                        lastTestedAt: .now,
+                        wasCached: false
+                    ))
+                }
+
+                deadLinkScanProgress += 1
+                await Task.yield()
+            }
+
+            deadLinkGroups = groups.sorted {
+                $0.url.localizedCaseInsensitiveCompare($1.url) == .orderedAscending
+            }
+            currentDeadLinkGroupIndex = 0
+            deadLinkScanStep = deadLinkGroups.isEmpty ? .finished : .review
+            statusMessage = "Found \(deadLinkGroups.count) dead URLs."
+        } catch {
+            handle(error)
+        }
+    }
+
+    func deleteCurrentDeadLinkCopies() async {
+        guard let group = currentDeadLinkGroup, let client else { return }
+
+        isDeletingDeadLinkCopies = true
+        defer { isDeletingDeadLinkCopies = false }
+
+        do {
+            for link in group.links {
+                try await client.deleteLink(id: link.id)
+                links.removeAll { $0.id == link.id }
+                if selectedLink?.id == link.id {
+                    selectedLink = links.first
+                }
+                deletedDeadLinkCount += 1
+            }
+
+            currentDeadLinkGroupIndex += 1
+            if currentDeadLinkGroupIndex >= deadLinkGroups.count {
+                deadLinkScanStep = .finished
+                await refreshAll()
+                statusMessage = "Deleted \(deletedDeadLinkCount) links for dead URLs."
+            }
+        } catch {
+            handle(error)
+        }
+    }
+
+    func skipCurrentDeadLinkGroup() {
+        guard currentDeadLinkGroup != nil else { return }
+        currentDeadLinkGroupIndex += 1
+        if currentDeadLinkGroupIndex >= deadLinkGroups.count {
+            deadLinkScanStep = .finished
+        }
+    }
+
+    func cancelDeadLinkTool() {
+        guard !isScanningDeadLinks && !isDeletingDeadLinkCopies else { return }
+        isDeadLinkToolPresented = false
+    }
+
+    func clearDeadLinkCache() {
+        do {
+            try badURLCache?.removeAll()
+            statusMessage = "Cleared the dead-link cache."
+        } catch {
+            handle(error)
+        }
+    }
+
+    var currentDeadLinkGroup: DeadLinkGroup? {
+        guard deadLinkGroups.indices.contains(currentDeadLinkGroupIndex) else { return nil }
+        return deadLinkGroups[currentDeadLinkGroupIndex]
+    }
+
+    private func deadLinkStatusCode(for urlString: String) async -> Int? {
+        guard let url = URL(string: urlString) else { return nil }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        request.setValue("Link MacWarden dead-link checker", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard let response = response as? HTTPURLResponse else { return nil }
+            return (400..<600).contains(response.statusCode) ? response.statusCode : nil
+        } catch {
+            return nil
+        }
+    }
+
     func prepareLinkDeduplicationTool() {
         linkDeduplicationStep = .scan
         linkDuplicateGroups = []
@@ -1026,7 +1186,14 @@ final class LinkwardenStore {
         isEditingLink = false
     }
 
-    func updateSelectedLink(name: String, collection: LinkwardenCollection?, tags: [LinkwardenTag]) async {
+    func updateSelectedLink(
+        name: String,
+        url: String,
+        description: String,
+        collection: LinkwardenCollection?,
+        tags: [LinkwardenTag],
+        newTagNames: [String] = []
+    ) async {
         guard let editingBaseline, let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -1047,10 +1214,16 @@ final class LinkwardenStore {
 
             var link = currentLink
             link.name = name.nilIfBlank
+            link.url = url.nilIfBlank
+            link.description = description.nilIfBlank
             link.collection = collection
             link.collectionId = collection?.id
             link.tags = tags
-            var updatedLink = try await client.updateLink(link)
+            var updatedLink = try await client.updateLink(
+                link,
+                tags: tags,
+                newTagNames: newTagNames
+            )
             if updatedLink.collection == nil {
                 updatedLink.collection = collection
             }
@@ -1329,6 +1502,24 @@ enum LinkDeduplicationStep {
     case scan
     case review
     case finished
+}
+
+enum DeadLinkScanStep {
+    case scan
+    case review
+    case finished
+}
+
+struct DeadLinkGroup: Identifiable, Equatable {
+    var url: String
+    var statusCode: Int
+    var links: [LinkwardenLink]
+    var lastTestedAt: Date
+    var wasCached: Bool
+
+    var id: String {
+        url
+    }
 }
 
 struct LinkDuplicateGroup: Identifiable, Hashable, Sendable {

@@ -526,13 +526,18 @@ struct LinkwardenAPIClient {
         return response.link
     }
 
-    func updateLink(_ link: LinkwardenLink) async throws -> LinkwardenLink {
+    func updateLink(
+        _ link: LinkwardenLink,
+        tags: [LinkwardenTag]? = nil,
+        newTagNames: [String] = []
+    ) async throws -> LinkwardenLink {
         let payload = UpdateLinkRequest(
             id: link.id,
             name: link.name,
             url: link.url,
             description: link.description,
-            tags: link.tags?.map { CreateLinkRequest.Tag(id: $0.id, name: $0.name) },
+            tags: (tags ?? link.tags ?? []).map { CreateLinkRequest.Tag(id: $0.id, name: $0.name) }
+                + newTagNames.map { CreateLinkRequest.Tag(id: nil, name: $0) },
             collection: link.collection.map { UpdateLinkRequest.Collection(id: $0.id, ownerId: $0.ownerId) },
             includesCollection: link.collection != nil || link.collectionId == nil
         )
