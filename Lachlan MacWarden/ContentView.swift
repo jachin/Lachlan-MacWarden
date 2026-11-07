@@ -1769,7 +1769,7 @@ private struct LinkDetailView: View {
                                 GridRow {
                                     Text("Created")
                                         .foregroundStyle(.secondary)
-                                    Text(createdAt)
+                                    HumanizedDateText(timestamp: createdAt)
                                 }
                             }
 
@@ -1777,7 +1777,7 @@ private struct LinkDetailView: View {
                                 GridRow {
                                     Text("Updated")
                                         .foregroundStyle(.secondary)
-                                    Text(updatedAt)
+                                    HumanizedDateText(timestamp: updatedAt)
                                 }
                             }
                         }
@@ -1820,16 +1820,6 @@ private struct LinkDetailView: View {
                             }
                         }
 
-                        if let textContent = link.textContent, !textContent.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Readable Text")
-                                    .font(.headline)
-                                Text(textContent)
-                                    .lineLimit(12)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                            }
-                        }
                     }
                     .padding(28)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1839,6 +1829,56 @@ private struct LinkDetailView: View {
             }
         }
         .navigationTitle("Details")
+    }
+}
+
+private struct HumanizedDateText: View {
+    let timestamp: String
+    @State private var isShowingFullDate = false
+
+    var body: some View {
+        if let date = LinkwardenTimestampParser.date(from: timestamp) {
+            Button {
+                isShowingFullDate = true
+            } label: {
+                RelativeDateLabel(date: date)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show full date and time: \(date.formatted(date: .complete, time: .standard))")
+            .popover(isPresented: $isShowingFullDate, arrowEdge: .bottom) {
+                Text(date, format: .dateTime.weekday(.wide).month(.wide).day().year().hour().minute())
+                    .multilineTextAlignment(.leading)
+                    .padding()
+            }
+        } else {
+            Text(timestamp)
+        }
+    }
+}
+
+private struct RelativeDateLabel: View {
+    let date: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            if date <= context.date && context.date.timeIntervalSince(date) < 5 * 60 {
+                Text("Less than 5 minutes ago")
+            } else {
+                Text(date, style: .relative)
+            }
+        }
+    }
+}
+
+private enum LinkwardenTimestampParser {
+    static func date(from timestamp: String) -> Date? {
+        if let date = try? Date(timestamp, strategy: .iso8601) {
+            return date
+        }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: timestamp)
     }
 }
 
