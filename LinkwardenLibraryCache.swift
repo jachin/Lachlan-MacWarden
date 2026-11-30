@@ -56,7 +56,7 @@ final class LinkwardenLibraryCache {
     private let modelContext: ModelContext
 
     init(isStoredInMemory: Bool = false) throws {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: isStoredInMemory)
+        let configuration = ModelConfiguration("LibraryCache", isStoredInMemoryOnly: isStoredInMemory)
         let container = try ModelContainer(
             for: Schema(versionedSchema: LinkwardenCacheSchemaV1.self),
             migrationPlan: LinkwardenCacheMigrationPlan.self,
@@ -175,7 +175,7 @@ final class LinkwardenBadURLCache {
     private let modelContext: ModelContext
 
     init(isStoredInMemory: Bool = false) throws {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: isStoredInMemory)
+        let configuration = ModelConfiguration("BadURLCache", isStoredInMemoryOnly: isStoredInMemory)
         let container = try ModelContainer(
             for: Schema(versionedSchema: LinkwardenBadURLCacheSchemaV1.self),
             configurations: configuration

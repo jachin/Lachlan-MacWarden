@@ -47,12 +47,21 @@ private struct ConnectionView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Form {
-                TextField("Server URL", text: $store.serverURLString)
-                    .textContentType(.URL)
-                SecureField("API Key", text: $store.apiKey)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow {
+                    Text("Server URL")
+                        .gridColumnAlignment(.trailing)
+                    TextField("Server URL", text: $store.serverURLString)
+                        .labelsHidden()
+                        .textContentType(.URL)
+                }
+                GridRow {
+                    Text("API Key")
+                    SecureField("API Key", text: $store.apiKey)
+                        .labelsHidden()
+                }
             }
-            .formStyle(.grouped)
+            .textFieldStyle(.roundedBorder)
             .frame(width: 460)
 
             Button {
