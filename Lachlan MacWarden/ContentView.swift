@@ -181,7 +181,7 @@ private struct LinkwardenWorkspaceView: View {
                     Button {
                         store.prepareDeadLinkTool()
                     } label: {
-                        Label("Find Dead Links", systemImage: "link.badge.xmark")
+                        Label("Find Dead Links", systemImage: "exclamationmark.magnifyingglass")
                     }
                     .accessibilityIdentifier("findDeadLinksButton")
 
@@ -2493,7 +2493,7 @@ private struct DeadLinkToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Find Dead Links", systemImage: "link.badge.xmark")
+            Label("Find Dead Links", systemImage: "exclamationmark.magnifyingglass")
                 .font(.title2.weight(.semibold))
 
             switch store.deadLinkScanStep {
@@ -2529,8 +2529,8 @@ private struct DeadLinkScanView: View {
             } else {
                 ContentUnavailableView(
                     "Scan Links",
-                    systemImage: "link.badge.xmark",
-                    description: Text("Check every unique URL once and find responses with 4xx or 5xx status codes.")
+                    systemImage: "exclamationmark.magnifyingglass",
+                    description: Text(store.deadLinkScanError ?? "Check each unique URL for connection failures and HTTP errors. Results should be reviewed before deleting.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -2562,7 +2562,7 @@ private struct DeadLinkReviewView: View {
     var body: some View {
         if let group = store.currentDeadLinkGroup {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Dead URL \(store.currentDeadLinkGroupIndex + 1) of \(store.deadLinkGroups.count)")
+                Text("URL to review \(store.currentDeadLinkGroupIndex + 1) of \(store.deadLinkGroups.count)")
                     .foregroundStyle(.secondary)
 
                 DeadLinkURLSection(group: group)
@@ -2605,10 +2605,39 @@ private struct DeadLinkReviewView: View {
 private struct DeadLinkURLSection: View {
     let group: DeadLinkGroup
 
+    @ViewBuilder private var resultLabel: some View {
+        switch group.result {
+        case .http(let code): Label("HTTP \(code)", systemImage: "exclamationmark.triangle")
+        case .serverNotFound: Label("Server not found", systemImage: "exclamationmark.triangle")
+        case .timeout: Label("Connection timed out", systemImage: "exclamationmark.triangle")
+        case .connectionFailed: Label("Connection failed", systemImage: "exclamationmark.triangle")
+        case .secureConnectionFailed: Label("Secure connection failed", systemImage: "exclamationmark.triangle")
+        case .insecureHTTP: Label("HTTP could not be checked", systemImage: "exclamationmark.triangle")
+        case .unsupportedURL: Label("URL could not be checked", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    @ViewBuilder private var resultExplanation: some View {
+        switch group.result {
+        case .http:
+            Text("The site may be temporarily unavailable, require sign-in, or block automated checks. Open it in a browser before deleting.")
+        case .serverNotFound:
+            Text("The domain could not be found. It may have expired, or DNS may be temporarily unavailable.")
+        case .timeout, .connectionFailed:
+            Text("The site may be down, blocking automated checks, or temporarily unreachable.")
+        case .secureConnectionFailed:
+            Text("The site's secure connection failed. Its certificate or server configuration may need attention.")
+        case .insecureHTTP:
+            Text("This address uses or redirects to insecure HTTP, which the app cannot check. Try opening it in a browser or using HTTPS.")
+        case .unsupportedURL:
+            Text("Only web addresses can be checked.")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("HTTP \(group.statusCode)", systemImage: "exclamationmark.triangle")
+                resultLabel
                     .foregroundStyle(.red)
                 if group.wasCached {
                     Text("Cached")
@@ -2616,6 +2645,9 @@ private struct DeadLinkURLSection: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            resultExplanation
+                .foregroundStyle(.secondary)
 
             if let destination = URL(string: group.url) {
                 Link(group.url, destination: destination)
@@ -2638,11 +2670,11 @@ private struct DeadLinkFinishedView: View {
     var body: some View {
         VStack(spacing: 18) {
             ContentUnavailableView(
-                store.deletedDeadLinkCount == 0 ? "No Dead Links Found" : "Dead Link Cleanup Finished",
+                store.deadLinkGroups.isEmpty ? "No Problems Found" : "Link Review Finished",
                 systemImage: store.deletedDeadLinkCount == 0 ? "checkmark.circle" : "trash",
                 description: Text(
-                    store.deletedDeadLinkCount == 0
-                        ? "No URL returned a 4xx or 5xx response."
+                    store.deadLinkGroups.isEmpty
+                        ? "No connection failures or HTTP errors were found."
                         : "Deleted \(store.deletedDeadLinkCount) Linkwarden links."
                 )
             )

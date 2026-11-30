@@ -139,6 +139,7 @@ final class LinkwardenStore {
     var isDeletingDeadLinkCopies = false
     var deadLinkScanProgress = 0
     var deadLinkScanTotal = 0
+    var deadLinkScanError: String?
     var deletedDeadLinkCount = 0
 
     private let credentialStore = LinkwardenCredentialStore()
@@ -846,6 +847,7 @@ final class LinkwardenStore {
         currentDeadLinkGroupIndex = 0
         deadLinkScanProgress = 0
         deadLinkScanTotal = 0
+        deadLinkScanError = nil
         deletedDeadLinkCount = 0
         isDeadLinkToolPresented = true
     }
@@ -859,7 +861,13 @@ final class LinkwardenStore {
         isScanningDeadLinks = true
         deadLinkScanProgress = 0
         deadLinkGroups = []
+        deadLinkScanError = nil
         defer { isScanningDeadLinks = false }
+
+        guard await deadLinkConnectivityCheck() else {
+            deadLinkScanError = "Could not verify internet and DNS access. Check your connection and try again."
+            return
+        }
 
         do {
             let allLinks = try await client.allLinks()
@@ -883,20 +891,22 @@ final class LinkwardenStore {
                 if let cachedResult = recentBadURLs[url] {
                     groups.append(DeadLinkGroup(
                         url: url,
-                        statusCode: cachedResult.statusCode,
+                        result: .http(cachedResult.statusCode),
                         links: linkCopies,
                         lastTestedAt: cachedResult.lastTestedAt,
                         wasCached: true
                     ))
-                } else if let statusCode = await deadLinkStatusCode(for: url) {
-                    try? badURLCache?.save(
-                        serverURL: credentials.baseURL,
-                        url: url,
-                        statusCode: statusCode
-                    )
+                } else if let result = await deadLinkResult(for: url) {
+                    if case .http(let statusCode) = result {
+                        try? badURLCache?.save(
+                            serverURL: credentials.baseURL,
+                            url: url,
+                            statusCode: statusCode
+                        )
+                    }
                     groups.append(DeadLinkGroup(
                         url: url,
-                        statusCode: statusCode,
+                        result: result,
                         links: linkCopies,
                         lastTestedAt: .now,
                         wasCached: false
@@ -908,11 +918,14 @@ final class LinkwardenStore {
             }
 
             deadLinkGroups = groups.sorted {
-                $0.url.localizedCaseInsensitiveCompare($1.url) == .orderedAscending
+                if $0.result.isHTTPResponse != $1.result.isHTTPResponse {
+                    return !$0.result.isHTTPResponse
+                }
+                return $0.url.localizedCaseInsensitiveCompare($1.url) == .orderedAscending
             }
             currentDeadLinkGroupIndex = 0
             deadLinkScanStep = deadLinkGroups.isEmpty ? .finished : .review
-            statusMessage = "Found \(deadLinkGroups.count) dead URLs."
+            statusMessage = "Found \(deadLinkGroups.count) URLs to review."
         } catch {
             handle(error)
         }
@@ -972,19 +985,37 @@ final class LinkwardenStore {
         return deadLinkGroups[currentDeadLinkGroupIndex]
     }
 
-    private func deadLinkStatusCode(for urlString: String) async -> Int? {
-        guard let url = URL(string: urlString) else { return nil }
+    private func deadLinkConnectivityCheck() async -> Bool {
+        guard let url = URL(string: "https://www.apple.com/library/test/success.html") else { return false }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        do {
+            let (data, response) = try await session.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode == 200
+                && String(data: data, encoding: .utf8)?.contains("Success") == true
+        } catch {
+            return false
+        }
+    }
 
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
+    private func deadLinkResult(for urlString: String) async -> DeadLinkResult? {
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host != nil else { return .unsupportedURL }
+
+        // ATS rejects HTTP before contacting the site; avoid generating a system error for each URL.
+        guard scheme == "https" else { return .insecureHTTP }
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("Link MacWarden dead-link checker", forHTTPHeaderField: "User-Agent")
 
         do {
             let (_, response) = try await session.data(for: request)
-            guard let response = response as? HTTPURLResponse else { return nil }
-            return (400..<600).contains(response.statusCode) ? response.statusCode : nil
+            guard let response = response as? HTTPURLResponse else { return .connectionFailed }
+            return (400..<600).contains(response.statusCode) ? .http(response.statusCode) : nil
         } catch {
-            return nil
+            return DeadLinkResult.networkError(error)
         }
     }
 
@@ -1510,9 +1541,38 @@ enum DeadLinkScanStep {
     case finished
 }
 
+enum DeadLinkResult: Equatable {
+    case http(Int)
+    case serverNotFound
+    case timeout
+    case connectionFailed
+    case secureConnectionFailed
+    case insecureHTTP
+    case unsupportedURL
+
+    var isHTTPResponse: Bool {
+        if case .http = self { return true }
+        return false
+    }
+
+    static func networkError(_ error: Error) -> DeadLinkResult {
+        let error = error as NSError
+        guard error.domain == NSURLErrorDomain else { return .connectionFailed }
+        switch error.code {
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return .serverNotFound
+        case NSURLErrorTimedOut: return .timeout
+        case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate,
+             NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
+             NSURLErrorServerCertificateNotYetValid: return .secureConnectionFailed
+        case NSURLErrorAppTransportSecurityRequiresSecureConnection: return .insecureHTTP
+        default: return .connectionFailed
+        }
+    }
+}
+
 struct DeadLinkGroup: Identifiable, Equatable {
     var url: String
-    var statusCode: Int
+    var result: DeadLinkResult
     var links: [LinkwardenLink]
     var lastTestedAt: Date
     var wasCached: Bool

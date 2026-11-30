@@ -5,6 +5,38 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct Lachlan_MacWardenTests {
+    @Test func deadLinkScanReportsFailuresBeforeHTTPResponses() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            switch request.url?.host {
+            case "www.apple.com":
+                return try response("Success", for: request)
+            case "linkwarden.example.com":
+                return try response(#"{"data":{"nextCursor":null,"links":[{"id":1,"url":"https://denied.example/"},{"id":2,"url":"https://missing.example/"},{"id":3,"url":"http://old.example/"}]}}"#, for: request)
+            case "denied.example":
+                return try response("", for: request, statusCode: 403)
+            case "missing.example":
+                throw URLError(.cannotFindHost)
+            default:
+                throw TestAPIError.unexpectedRequest("unexpected host")
+            }
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true), badURLCache: try LinkwardenBadURLCache(isStoredInMemory: true))
+        await store.scanDeadLinks()
+        #expect(store.deadLinkGroups.map(\.result) == [.insecureHTTP, .serverNotFound, .http(403)])
+        #expect(store.deadLinkScanError == nil)
+    }
+
+    @Test func deadLinkScanStopsWhenConnectivityCheckFails() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { _ in throw URLError(.notConnectedToInternet) }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true), badURLCache: try LinkwardenBadURLCache(isStoredInMemory: true))
+        await store.scanDeadLinks()
+        #expect(store.deadLinkScanError != nil)
+        #expect(store.deadLinkGroups.isEmpty)
+        #expect(store.deadLinkScanStep == .scan)
+    }
+
     @Test func credentialsNormalizeHostWithoutScheme() throws {
         let credentials = try LinkwardenCredentials.normalized(baseURLString: "linkwarden.example.com", apiKey: " token ")
 
