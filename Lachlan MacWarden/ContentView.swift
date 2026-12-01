@@ -2513,6 +2513,7 @@ private struct DeadLinkToolView: View {
 
 private struct DeadLinkScanView: View {
     @Bindable var store: LinkwardenStore
+    @State private var scanTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 18) {
@@ -2536,15 +2537,18 @@ private struct DeadLinkScanView: View {
             }
 
             HStack {
-                Button("Cancel") {
-                    store.cancelDeadLinkTool()
+                Button(store.isScanningDeadLinks ? "Stop" : "Cancel") {
+                    if store.isScanningDeadLinks {
+                        scanTask?.cancel()
+                    } else {
+                        store.cancelDeadLinkTool()
+                    }
                 }
-                .disabled(store.isScanningDeadLinks)
 
                 Spacer()
 
                 Button {
-                    Task { await store.scanDeadLinks() }
+                    scanTask = Task { await store.scanDeadLinks() }
                 } label: {
                     Label("Scan", systemImage: "magnifyingglass")
                 }
@@ -2566,6 +2570,12 @@ private struct DeadLinkReviewView: View {
                     .foregroundStyle(.secondary)
 
                 DeadLinkURLSection(group: group)
+
+                if let error = store.deadLinkScanError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("deadLinkActionError")
+                }
 
                 Text("\(group.links.count) Linkwarden \(group.links.count == 1 ? "link" : "links") use this URL. Deleting removes every copy.")
                     .foregroundStyle(.secondary)
@@ -2669,6 +2679,14 @@ private struct DeadLinkFinishedView: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            if store.isLoading {
+                ProgressView("Refreshing the library…")
+            }
+            if let error = store.deadLinkScanError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("deadLinkActionError")
+            }
             ContentUnavailableView(
                 store.deadLinkGroups.isEmpty ? "No Problems Found" : "Link Review Finished",
                 systemImage: store.deletedDeadLinkCount == 0 ? "checkmark.circle" : "trash",
@@ -2692,6 +2710,7 @@ private struct DeadLinkFinishedView: View {
                 } label: {
                     Label("Scan Again", systemImage: "arrow.clockwise")
                 }
+                .disabled(store.isLoading)
             }
         }
     }

@@ -37,6 +37,54 @@ struct Lachlan_MacWardenTests {
         #expect(store.deadLinkScanStep == .scan)
     }
 
+    @Test func deadLinkScanShowsLinkwardenTimeout() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            if request.url?.host == "www.apple.com" { return try response("Success", for: request) }
+            throw URLError(.timedOut)
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true), badURLCache: try LinkwardenBadURLCache(isStoredInMemory: true))
+        await store.scanDeadLinks()
+        #expect(store.deadLinkScanError?.contains("Could not load links from Linkwarden") == true)
+        #expect(!store.isScanningDeadLinks)
+        #expect(store.deadLinkScanStep == .scan)
+    }
+
+    @Test func deadLinkDeletionRetainsRemainingCopiesOnFailure() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            let payload = try request.jsonBody()
+            if payload["linkIds"] as? [Int] == [1] { return try response(#"{"response":{"count":1}}"#, for: request) }
+            throw URLError(.timedOut)
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true), badURLCache: try LinkwardenBadURLCache(isStoredInMemory: true))
+        let links = try JSONDecoder().decode([LinkwardenLink].self, from: Data(#"[{"id":1,"url":"https://example.com"},{"id":2,"url":"https://example.com"}]"#.utf8))
+        store.deadLinkGroups = [DeadLinkGroup(url: "https://example.com", result: .http(404), links: links, lastTestedAt: .now, wasCached: false)]
+        store.deadLinkScanStep = .review
+        await store.deleteCurrentDeadLinkCopies()
+        #expect(store.currentDeadLinkGroup?.links.map(\.id) == [2])
+        #expect(store.deadLinkScanError?.contains("Could not delete all copies") == true)
+        #expect(!store.isDeletingDeadLinkCopies)
+    }
+
+    @Test func deadLinkDeletionShowsRefreshFailure() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            if request.httpMethod == "DELETE" { return try response(#"{"response":{"count":1}}"#, for: request) }
+            throw URLError(.timedOut)
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true), badURLCache: try LinkwardenBadURLCache(isStoredInMemory: true))
+        let links = try JSONDecoder().decode([LinkwardenLink].self, from: Data(#"[{"id":1,"url":"https://example.com"}]"#.utf8))
+        store.prepareDeadLinkTool()
+        store.deadLinkGroups = [DeadLinkGroup(url: "https://example.com", result: .http(404), links: links, lastTestedAt: .now, wasCached: false)]
+        store.deadLinkScanStep = .review
+        await store.deleteCurrentDeadLinkCopies()
+        #expect(store.deadLinkScanStep == .finished)
+        #expect(store.deadLinkScanError?.contains("could not be refreshed") == true)
+        #expect(store.activityLog.last?.level == .error)
+        #expect(!store.isDeletingDeadLinkCopies)
+    }
+
     @Test func credentialsNormalizeHostWithoutScheme() throws {
         let credentials = try LinkwardenCredentials.normalized(baseURLString: "linkwarden.example.com", apiKey: " token ")
 

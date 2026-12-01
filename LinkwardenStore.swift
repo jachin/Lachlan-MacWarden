@@ -140,6 +140,7 @@ final class LinkwardenStore {
     var deadLinkScanProgress = 0
     var deadLinkScanTotal = 0
     var deadLinkScanError: String?
+    private var deadLinkToolRunID = UUID()
     var deletedDeadLinkCount = 0
 
     private let credentialStore = LinkwardenCredentialStore()
@@ -253,10 +254,11 @@ final class LinkwardenStore {
         statusMessage = nil
     }
 
-    func refreshAll() async {
+    @discardableResult
+    func refreshAll() async -> Bool {
         guard let client = client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
-            return
+            return false
         }
 
         appendActivity(message: "Refreshing links, collections, and tags.")
@@ -281,8 +283,10 @@ final class LinkwardenStore {
             statusMessage = didSaveCache
                 ? "Updated \(links.count) links."
                 : "Updated \(links.count) links, but couldn't save the local cache."
+            return true
         } catch {
             handle(error)
+            return false
         }
     }
 
@@ -842,6 +846,7 @@ final class LinkwardenStore {
     }
 
     func prepareDeadLinkTool() {
+        deadLinkToolRunID = UUID()
         deadLinkScanStep = .scan
         deadLinkGroups = []
         currentDeadLinkGroupIndex = 0
@@ -854,7 +859,7 @@ final class LinkwardenStore {
 
     func scanDeadLinks() async {
         guard let client, let credentials else {
-            statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
+            deadLinkScanError = LinkwardenAPIError.missingCredentials.localizedDescription
             return
         }
 
@@ -865,12 +870,16 @@ final class LinkwardenStore {
         defer { isScanningDeadLinks = false }
 
         guard await deadLinkConnectivityCheck() else {
-            deadLinkScanError = "Could not verify internet and DNS access. Check your connection and try again."
+            if !Task.isCancelled {
+                deadLinkScanError = "Could not verify internet and DNS access. Check your connection and try again."
+            }
             return
         }
 
         do {
+            try Task.checkCancellation()
             let allLinks = try await client.allLinks()
+            try Task.checkCancellation()
             let linksByURL = Dictionary(grouping: allLinks.compactMap { link -> (String, LinkwardenLink)? in
                 guard let url = link.url?.trimmingCharacters(in: .whitespacesAndNewlines), URL(string: url) != nil else {
                     return nil
@@ -885,6 +894,7 @@ final class LinkwardenStore {
             deadLinkScanTotal = linksByURL.count
             var groups: [DeadLinkGroup] = []
             for url in linksByURL.keys.sorted() {
+                try Task.checkCancellation()
                 guard let links = linksByURL[url] else { continue }
                 let linkCopies = links.map(\.1)
 
@@ -917,6 +927,7 @@ final class LinkwardenStore {
                 await Task.yield()
             }
 
+            try Task.checkCancellation()
             deadLinkGroups = groups.sorted {
                 if $0.result.isHTTPResponse != $1.result.isHTTPResponse {
                     return !$0.result.isHTTPResponse
@@ -927,7 +938,9 @@ final class LinkwardenStore {
             deadLinkScanStep = deadLinkGroups.isEmpty ? .finished : .review
             statusMessage = "Found \(deadLinkGroups.count) URLs to review."
         } catch {
+            guard !Task.isCancelled else { return }
             handle(error)
+            deadLinkScanError = "Could not load links from Linkwarden: \(error.localizedDescription)"
         }
     }
 
@@ -935,7 +948,7 @@ final class LinkwardenStore {
         guard let group = currentDeadLinkGroup, let client else { return }
 
         isDeletingDeadLinkCopies = true
-        defer { isDeletingDeadLinkCopies = false }
+        deadLinkScanError = nil
 
         do {
             for link in group.links {
@@ -945,21 +958,30 @@ final class LinkwardenStore {
                     selectedLink = links.first
                 }
                 deletedDeadLinkCount += 1
+                deadLinkGroups[currentDeadLinkGroupIndex].links.removeAll { $0.id == link.id }
             }
 
             currentDeadLinkGroupIndex += 1
+            isDeletingDeadLinkCopies = false
             if currentDeadLinkGroupIndex >= deadLinkGroups.count {
                 deadLinkScanStep = .finished
-                await refreshAll()
-                statusMessage = "Deleted \(deletedDeadLinkCount) links for dead URLs."
+                let runID = deadLinkToolRunID
+                if await refreshAll() {
+                    statusMessage = "Deleted \(deletedDeadLinkCount) links for dead URLs."
+                } else if isDeadLinkToolPresented && deadLinkToolRunID == runID {
+                    deadLinkScanError = "Links were deleted, but the library could not be refreshed: \(statusMessage ?? "Unknown error.")"
+                }
             }
         } catch {
             handle(error)
+            isDeletingDeadLinkCopies = false
+            deadLinkScanError = "Could not delete all copies: \(error.localizedDescription) Some copies may already have been deleted. Check Linkwarden before retrying."
         }
     }
 
     func skipCurrentDeadLinkGroup() {
         guard currentDeadLinkGroup != nil else { return }
+        deadLinkScanError = nil
         currentDeadLinkGroupIndex += 1
         if currentDeadLinkGroupIndex >= deadLinkGroups.count {
             deadLinkScanStep = .finished
