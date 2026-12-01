@@ -188,7 +188,8 @@ private struct ToolCanvasView: View {
             case .emptyCollections: EmptyCollectionsToolView(store: store)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: 680, maxHeight: 650)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(tool.title)
     }
 }
