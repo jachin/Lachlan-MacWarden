@@ -166,7 +166,12 @@ private enum UITestLinkwardenAPI {
             let json: String
             switch (method, path) {
             case ("GET", "/api/v1/collections"):
-                json = #"{"response":[{"id":1,"name":"Mock Collection","ownerId":1,"_count":{"links":2}}]}"#
+                if ProcessInfo.processInfo.arguments.contains("UITestManyCollections") {
+                    let collections = (1...100).map { #"{"id":\#($0),"name":"Collection \#($0)","ownerId":1}"# }
+                    json = #"{"response":["# + collections.joined(separator: ",") + "]}"
+                } else {
+                    json = #"{"response":[{"id":1,"name":"Mock Collection","ownerId":1,"_count":{"links":2}}]}"#
+                }
             case ("GET", "/api/v1/tags"):
                 json = #"{"data":{"nextCursor":null,"tags":[{"id":10,"name":"swift","ownerId":1,"_count":{"links":2}},{"id":11,"name":"testing","ownerId":1,"_count":{"links":1}}]}}"#
             case ("GET", "/api/v1/search"):

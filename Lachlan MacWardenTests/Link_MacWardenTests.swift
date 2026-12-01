@@ -5,6 +5,22 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct Lachlan_MacWardenTests {
+    @Test func reselectingCurrentScopeKeepsLoadedLinksAndSelection() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { _ in throw URLError(.timedOut) }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let link = testLink(id: 42, url: "https://example.com/current", collection: nil, tags: [])
+        store.links = [link]
+        store.selectedLink = link
+
+        await store.selectScope(.all)
+
+        #expect(store.links == [link])
+        #expect(store.selectedLink == link)
+        #expect(store.statusMessage == nil)
+        #expect(store.activityLog.isEmpty)
+    }
+
     @Test func deadLinkScanReportsFailuresBeforeHTTPResponses() async throws {
         let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
         let session = makeSession { request in

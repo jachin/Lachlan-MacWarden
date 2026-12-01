@@ -95,11 +95,29 @@ private struct LinkwardenWorkspaceView: View {
             NavigationSplitView {
                 SidebarView(store: store)
                     .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-            } content: {
-                LinkListView(store: store)
-                    .navigationSplitViewColumnWidth(min: 320, ideal: 420)
             } detail: {
-                LinkDetailView(store: store)
+                ZStack {
+                    HSplitView {
+                        GeometryReader { geometry in
+                            LinkListView(store: store)
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                        .frame(minWidth: 280, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+
+                        GeometryReader { geometry in
+                            LinkDetailView(store: store)
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                        .frame(minWidth: 280, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .opacity(store.selectedTool == nil ? 1 : 0)
+                    .allowsHitTesting(store.selectedTool == nil)
+                    .accessibilityHidden(store.selectedTool != nil)
+
+                    if let tool = store.selectedTool {
+                        ToolCanvasView(store: store, tool: tool)
+                    }
+                }
             }
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "Search links")
         .onSubmit(of: .search) {
@@ -114,27 +132,6 @@ private struct LinkwardenWorkspaceView: View {
         .sheet(isPresented: $store.isEditingLink) {
             EditLinkView(store: store)
         }
-        .sheet(isPresented: $store.isEmptyCollectionsToolPresented) {
-            EmptyCollectionsToolView(store: store)
-        }
-        .sheet(isPresented: $store.isTagManagerPresented) {
-            TagManagerView(store: store)
-        }
-        .sheet(isPresented: $store.isEmptyTagsToolPresented) {
-            EmptyTagsToolView(store: store)
-        }
-        .sheet(isPresented: $store.isTagMergeSuggestionsPresented) {
-            TagMergeSuggestionsToolView(store: store)
-        }
-        .sheet(isPresented: $store.isCollectionMergeSuggestionsPresented) {
-            CollectionMergeSuggestionsToolView(store: store)
-        }
-        .sheet(isPresented: $store.isLinkDeduplicationPresented) {
-            LinkDeduplicationToolView(store: store)
-        }
-        .sheet(isPresented: $store.isDeadLinkToolPresented) {
-            DeadLinkToolView(store: store)
-        }
         .confirmationDialog(
             "Regenerate preserved formats?",
             isPresented: $store.isPreserveConfirmationPresented
@@ -148,61 +145,6 @@ private struct LinkwardenWorkspaceView: View {
         }
             .toolbar {
             ToolbarItemGroup {
-                Menu {
-                    Button {
-                        store.prepareTagManager()
-                    } label: {
-                        Label("Tag Manager", systemImage: "tag")
-                    }
-
-                    Divider()
-
-                    Button {
-                        store.prepareTagMergeSuggestionsTool()
-                    } label: {
-                        Label("Tag Merge Suggestions", systemImage: "tag")
-                    }
-
-                    Button {
-                        store.prepareCollectionMergeSuggestionsTool()
-                    } label: {
-                        Label("Collection Merge Suggestions", systemImage: "folder")
-                    }
-
-                    Divider()
-
-                    Button {
-                        store.prepareLinkDeduplicationTool()
-                    } label: {
-                        Label("Deduplicate Links", systemImage: "link.badge.plus")
-                    }
-                    .accessibilityIdentifier("deduplicateLinksButton")
-
-                    Button {
-                        store.prepareDeadLinkTool()
-                    } label: {
-                        Label("Find Dead Links", systemImage: "exclamationmark.magnifyingglass")
-                    }
-                    .accessibilityIdentifier("findDeadLinksButton")
-
-                    Divider()
-
-                    Button(role: .destructive) {
-                        store.prepareEmptyTagsTool()
-                    } label: {
-                        Label("Delete Empty Tags", systemImage: "tag.slash")
-                    }
-
-                    Button(role: .destructive) {
-                        store.prepareEmptyCollectionsTool()
-                    } label: {
-                        Label("Delete Empty Collections", systemImage: "folder.badge.minus")
-                    }
-                } label: {
-                    Label("Tools", systemImage: "wrench.and.screwdriver")
-                }
-                .accessibilityIdentifier("toolsMenu")
-
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -227,6 +169,27 @@ private struct LinkwardenWorkspaceView: View {
                 .frame(minWidth: 240, idealWidth: activityLogWidth, maxWidth: 520)
             }
         }
+    }
+}
+
+private struct ToolCanvasView: View {
+    @Bindable var store: LinkwardenStore
+    let tool: WorkspaceTool
+
+    var body: some View {
+        Group {
+            switch tool {
+            case .tagManager: TagManagerView(store: store)
+            case .tagMerge: TagMergeSuggestionsToolView(store: store)
+            case .collectionMerge: CollectionMergeSuggestionsToolView(store: store)
+            case .deduplicate: LinkDeduplicationToolView(store: store)
+            case .deadLinks: DeadLinkToolView(store: store)
+            case .emptyTags: EmptyTagsToolView(store: store)
+            case .emptyCollections: EmptyCollectionsToolView(store: store)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .navigationTitle(tool.title)
     }
 }
 
@@ -310,10 +273,59 @@ private struct SidebarView: View {
     @Bindable var store: LinkwardenStore
 
     var body: some View {
-        List(selection: $store.selectedScope) {
-            Label("All Links", systemImage: "tray.full")
-                .tag(LinkScope.all)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tools")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 4)
 
+                ForEach(WorkspaceTool.allCases, id: \.self) { tool in
+                    Button {
+                        store.openTool(tool)
+                    } label: {
+                        Label(tool.title, systemImage: tool.symbol)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 5)
+                            .padding(.horizontal, 10)
+                            .background(store.selectedTool == tool ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(tool.accessibilityID)
+                    .accessibilityAddTraits(store.selectedTool == tool ? .isSelected : [])
+                }
+
+                Divider().padding(.vertical, 6)
+                Text("Link Management")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                Button {
+                    store.selectedTool = nil
+                    Task { await store.selectScope(.all) }
+                } label: {
+                    Label("All Links", systemImage: "tray.full")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 10)
+                        .background(store.selectedTool == nil && store.selectedScope == .all ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("allLinksSidebarButton")
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+
+            List(selection: Binding<LinkScope?>(
+                get: { store.selectedTool == nil ? store.selectedScope : nil },
+                set: { scope in
+                    guard let scope else { return }
+                    store.selectedTool = nil
+                    Task { await store.selectScope(scope) }
+                }
+            )) {
             Section("Collections") {
                 ForEach(store.collections) { collection in
                     Label {
@@ -349,6 +361,9 @@ private struct SidebarView: View {
                     .tag(LinkScope.tag(tag.id))
                 }
             }
+            }
+            .listStyle(.sidebar)
+            .accessibilityIdentifier("libraryScopeList")
         }
         .navigationTitle("Lachlan MacWarden")
         .safeAreaInset(edge: .bottom) {
@@ -366,13 +381,11 @@ private struct SidebarView: View {
                     Label("Disconnect", systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 .buttonStyle(.link)
+                .disabled(store.isToolWorking || store.isLoading)
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.bar)
-        }
-        .onChange(of: store.selectedScope) { _, scope in
-            Task { await store.selectScope(scope) }
         }
     }
 }
@@ -393,12 +406,22 @@ private struct LinkListView: View {
             }
         }
         .overlay {
-            if store.isLoading {
-                LinkListLoadingOverlay()
-            } else if store.filteredLinks.isEmpty {
+            if !store.isLoading && store.filteredLinks.isEmpty {
                 ContentUnavailableView("No Links", systemImage: "link", description: Text("Try another search or add a new Linkwarden link."))
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if store.isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(8)
+                    .accessibilityLabel("Loading links")
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityIdentifier("linkList")
         .navigationTitle(store.scopeTitle)
     }
 }
@@ -457,22 +480,6 @@ private struct LinearLoadingView: View {
     }
 }
 
-private struct LinkListLoadingOverlay: View {
-    var body: some View {
-        VStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.large)
-
-            Text("Loading links...")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .padding(20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-    }
-}
-
 private struct LinkDeduplicationToolView: View {
     @Bindable var store: LinkwardenStore
     @State private var tagContentHeight: CGFloat = 32
@@ -493,9 +500,7 @@ private struct LinkDeduplicationToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 680)
-        .frame(minHeight: 520, maxHeight: 760)
-        .interactiveDismissDisabled(store.isScanningLinkDuplicates || store.isApplyingLinkDuplicateMerge)
+        .frame(maxWidth: 760, maxHeight: .infinity)
     }
 
     private var scanStep: some View {
@@ -804,8 +809,7 @@ private struct TagMergeSuggestionsToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 560)
-        .frame(minHeight: 360)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isScanningTagMergeSuggestions || store.isApplyingTagMergeSuggestion)
     }
 
@@ -931,8 +935,7 @@ private struct CollectionMergeSuggestionsToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 560)
-        .frame(minHeight: 360)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isScanningCollectionMergeSuggestions || store.isApplyingCollectionMergeSuggestion)
     }
 
@@ -1178,7 +1181,7 @@ private struct TagManagerView: View {
             footer
         }
         .padding(24)
-        .frame(width: 620, height: 520)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isTagManagerWorking)
         .confirmationDialog(
             "Delete \(selectedDeleteCount) Tags?",
@@ -1376,8 +1379,7 @@ private struct EmptyTagsToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 560)
-        .frame(minHeight: 360)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isDeletingEmptyTags || store.isScanningEmptyTags)
     }
 
@@ -1554,8 +1556,7 @@ private struct EmptyCollectionsToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 560)
-        .frame(minHeight: 360)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isDeletingEmptyCollections || store.isScanningEmptyCollections)
     }
 
@@ -2506,14 +2507,13 @@ private struct DeadLinkToolView: View {
             }
         }
         .padding(24)
-        .frame(width: 640, height: 520)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isScanningDeadLinks || store.isDeletingDeadLinkCopies)
     }
 }
 
 private struct DeadLinkScanView: View {
     @Bindable var store: LinkwardenStore
-    @State private var scanTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 18) {
@@ -2539,7 +2539,7 @@ private struct DeadLinkScanView: View {
             HStack {
                 Button(store.isScanningDeadLinks ? "Stop" : "Cancel") {
                     if store.isScanningDeadLinks {
-                        scanTask?.cancel()
+                        store.stopDeadLinkScan()
                     } else {
                         store.cancelDeadLinkTool()
                     }
@@ -2548,7 +2548,7 @@ private struct DeadLinkScanView: View {
                 Spacer()
 
                 Button {
-                    scanTask = Task { await store.scanDeadLinks() }
+                    store.startDeadLinkScan()
                 } label: {
                     Label("Scan", systemImage: "magnifyingglass")
                 }

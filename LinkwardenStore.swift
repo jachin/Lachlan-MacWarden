@@ -29,6 +29,41 @@ struct ActivityLogEntry: Identifiable, Equatable {
     let level: Level
 }
 
+enum WorkspaceTool: CaseIterable, Hashable {
+    case tagManager, tagMerge, collectionMerge, deduplicate, deadLinks, emptyTags, emptyCollections
+
+    var title: String {
+        switch self {
+        case .tagManager: "Tag Manager"
+        case .tagMerge: "Tag Merge Suggestions"
+        case .collectionMerge: "Collection Merge Suggestions"
+        case .deduplicate: "Deduplicate Links"
+        case .deadLinks: "Find Dead Links"
+        case .emptyTags: "Delete Empty Tags"
+        case .emptyCollections: "Delete Empty Collections"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .tagManager, .tagMerge: "tag"
+        case .collectionMerge: "folder"
+        case .deduplicate: "link.badge.plus"
+        case .deadLinks: "exclamationmark.magnifyingglass"
+        case .emptyTags: "tag.slash"
+        case .emptyCollections: "folder.badge.minus"
+        }
+    }
+
+    var accessibilityID: String {
+        switch self {
+        case .deduplicate: "deduplicateLinksButton"
+        case .deadLinks: "findDeadLinksButton"
+        default: "tool-\(self)"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class LinkwardenStore {
@@ -38,6 +73,7 @@ final class LinkwardenStore {
     var collections: [LinkwardenCollection] = []
     var tags: [LinkwardenTag] = []
     var selectedScope: LinkScope = .all
+    var selectedTool: WorkspaceTool?
     var selectedLink: LinkwardenLink?
     var searchText = ""
     var statusMessage: String? {
@@ -141,6 +177,7 @@ final class LinkwardenStore {
     var deadLinkScanTotal = 0
     var deadLinkScanError: String?
     private var deadLinkToolRunID = UUID()
+    private var deadLinkScanTask: Task<Void, Never>?
     var deletedDeadLinkCount = 0
 
     private let credentialStore = LinkwardenCredentialStore()
@@ -240,7 +277,17 @@ final class LinkwardenStore {
         }
     }
 
+    var isToolWorking: Bool {
+        isScanningDeadLinks || isDeletingDeadLinkCopies
+            || isScanningLinkDuplicates || isApplyingLinkDuplicateMerge
+            || isScanningEmptyCollections || isDeletingEmptyCollections
+            || isScanningEmptyTags || isDeletingEmptyTags || isTagManagerWorking
+            || isScanningTagMergeSuggestions || isApplyingTagMergeSuggestion
+            || isScanningCollectionMergeSuggestions || isApplyingCollectionMergeSuggestion
+    }
+
     func disconnect() {
+        guard !isToolWorking && !isLoading else { return }
         appendActivity(message: "Disconnected from Linkwarden.")
         credentialStore.clear()
         credentials = nil
@@ -250,6 +297,20 @@ final class LinkwardenStore {
         collections = []
         tags = []
         selectedLink = nil
+        selectedTool = nil
+        isDeadLinkToolPresented = false
+        isLinkDeduplicationPresented = false
+        isTagManagerPresented = false
+        isTagMergeSuggestionsPresented = false
+        isCollectionMergeSuggestionsPresented = false
+        isEmptyTagsToolPresented = false
+        isEmptyCollectionsToolPresented = false
+        deadLinkGroups = []
+        linkDuplicateGroups = []
+        tagMergeSuggestions = []
+        collectionMergeSuggestions = []
+        emptyTagCandidates = []
+        emptyCollectionCandidates = []
         editingBaseline = nil
         statusMessage = nil
     }
@@ -308,6 +369,7 @@ final class LinkwardenStore {
     }
 
     func selectScope(_ scope: LinkScope) async {
+        guard scope != selectedScope else { return }
         selectedScope = scope
         selectedLink = nil
         appendActivity(message: "Selected \(scopeTitle).")
@@ -486,6 +548,7 @@ final class LinkwardenStore {
     func cancelEmptyCollectionsTool() {
         guard !isScanningEmptyCollections && !isDeletingEmptyCollections else { return }
         isEmptyCollectionsToolPresented = false
+        if selectedTool == .emptyCollections { selectedTool = nil }
     }
 
     func prepareEmptyTagsTool() {
@@ -566,6 +629,7 @@ final class LinkwardenStore {
     func cancelEmptyTagsTool() {
         guard !isScanningEmptyTags && !isDeletingEmptyTags else { return }
         isEmptyTagsToolPresented = false
+        if selectedTool == .emptyTags { selectedTool = nil }
     }
 
     func prepareTagManager() {
@@ -583,6 +647,7 @@ final class LinkwardenStore {
     func cancelTagManager() {
         guard !isTagManagerWorking else { return }
         isTagManagerPresented = false
+        if selectedTool == .tagManager { selectedTool = nil }
     }
 
     func tagManagerRenameSelectionChanged() {
@@ -758,6 +823,7 @@ final class LinkwardenStore {
     func cancelTagMergeSuggestionsTool() {
         guard !isScanningTagMergeSuggestions && !isApplyingTagMergeSuggestion else { return }
         isTagMergeSuggestionsPresented = false
+        if selectedTool == .tagMerge { selectedTool = nil }
     }
 
     var currentTagMergeSuggestion: TagMergeSuggestion? {
@@ -838,11 +904,26 @@ final class LinkwardenStore {
     func cancelCollectionMergeSuggestionsTool() {
         guard !isScanningCollectionMergeSuggestions && !isApplyingCollectionMergeSuggestion else { return }
         isCollectionMergeSuggestionsPresented = false
+        if selectedTool == .collectionMerge { selectedTool = nil }
     }
 
     var currentCollectionMergeSuggestion: CollectionMergeSuggestion? {
         guard collectionMergeSuggestions.indices.contains(currentCollectionMergeSuggestionIndex) else { return nil }
         return collectionMergeSuggestions[currentCollectionMergeSuggestionIndex]
+    }
+
+    func openTool(_ tool: WorkspaceTool) {
+        guard selectedTool != tool else { return }
+        switch tool {
+        case .tagManager: if !isTagManagerPresented { prepareTagManager() }
+        case .tagMerge: if !isTagMergeSuggestionsPresented { prepareTagMergeSuggestionsTool() }
+        case .collectionMerge: if !isCollectionMergeSuggestionsPresented { prepareCollectionMergeSuggestionsTool() }
+        case .deduplicate: if !isLinkDeduplicationPresented { prepareLinkDeduplicationTool() }
+        case .deadLinks: if !isDeadLinkToolPresented { prepareDeadLinkTool() }
+        case .emptyTags: if !isEmptyTagsToolPresented { prepareEmptyTagsTool() }
+        case .emptyCollections: if !isEmptyCollectionsToolPresented { prepareEmptyCollectionsTool() }
+        }
+        selectedTool = tool
     }
 
     func prepareDeadLinkTool() {
@@ -855,6 +936,18 @@ final class LinkwardenStore {
         deadLinkScanError = nil
         deletedDeadLinkCount = 0
         isDeadLinkToolPresented = true
+    }
+
+    func startDeadLinkScan() {
+        guard !isScanningDeadLinks else { return }
+        deadLinkScanTask = Task {
+            await scanDeadLinks()
+            deadLinkScanTask = nil
+        }
+    }
+
+    func stopDeadLinkScan() {
+        deadLinkScanTask?.cancel()
     }
 
     func scanDeadLinks() async {
@@ -991,6 +1084,7 @@ final class LinkwardenStore {
     func cancelDeadLinkTool() {
         guard !isScanningDeadLinks && !isDeletingDeadLinkCopies else { return }
         isDeadLinkToolPresented = false
+        if selectedTool == .deadLinks { selectedTool = nil }
     }
 
     func clearDeadLinkCache() {
@@ -1211,6 +1305,7 @@ final class LinkwardenStore {
     func cancelLinkDeduplicationTool() {
         guard !isScanningLinkDuplicates && !isApplyingLinkDuplicateMerge else { return }
         isLinkDeduplicationPresented = false
+        if selectedTool == .deduplicate { selectedTool = nil }
     }
 
     var currentLinkDuplicateGroup: LinkDuplicateGroup? {
