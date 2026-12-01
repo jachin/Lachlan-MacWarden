@@ -118,11 +118,22 @@ private struct LinkwardenWorkspaceView: View {
                         ToolCanvasView(store: store, tool: tool)
                     }
                 }
+                .navigationTitle(store.selectedTool?.title ?? store.scopeTitle)
+                .toolbar(removing: store.selectedTool == nil ? nil : .title)
+                .toolbar {
+                    if let tool = store.selectedTool {
+                        ToolbarItem(placement: .navigation) {
+                            HStack(spacing: 8) {
+                                Image(systemName: tool.symbol)
+                                    .accessibilityHidden(true)
+                                Text(tool.title)
+                                    .font(.headline)
+                            }
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                }
             }
-        .searchable(text: $store.searchText, placement: .toolbar, prompt: "Search links")
-        .onSubmit(of: .search) {
-            Task { await store.loadLinks() }
-        }
         .task {
             await store.refreshAll()
         }
@@ -190,7 +201,6 @@ private struct ToolCanvasView: View {
         }
         .frame(maxWidth: 680, maxHeight: 650)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(tool.title)
     }
 }
 
@@ -423,7 +433,6 @@ private struct LinkListView: View {
             }
         }
         .accessibilityIdentifier("linkList")
-        .navigationTitle(store.scopeTitle)
     }
 }
 
@@ -1839,7 +1848,6 @@ private struct LinkDetailView: View {
                 ContentUnavailableView("Select a Link", systemImage: "link")
             }
         }
-        .navigationTitle("Details")
     }
 }
 

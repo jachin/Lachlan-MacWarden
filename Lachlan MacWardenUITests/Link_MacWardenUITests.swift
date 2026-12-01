@@ -54,6 +54,7 @@ final class Link_MacWardenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["allLinksSidebarButton"].exists)
         app.buttons["findDeadLinksButton"].click()
         XCTAssertTrue(app.buttons["scanDeadLinksButton"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.windows.firstMatch.title, "Find Dead Links")
         app.buttons["deduplicateLinksButton"].click()
         XCTAssertTrue(app.buttons["scanDuplicateLinksButton"].waitForExistence(timeout: 5))
         app.buttons["allLinksSidebarButton"].click()
