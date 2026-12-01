@@ -199,7 +199,7 @@ private struct ToolCanvasView: View {
             case .emptyCollections: EmptyCollectionsToolView(store: store)
             }
         }
-        .frame(maxWidth: 680, maxHeight: 650)
+        .frame(maxWidth: tool == .tagManager ? .infinity : 680, maxHeight: tool == .tagManager ? .infinity : 650)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -866,11 +866,15 @@ private struct TagMergeSuggestionsToolView: View {
                 MergeSuggestionPairView(
                     sourceName: "#\(suggestion.source.name)",
                     sourceCount: suggestion.source.linkCount,
+                    sourceID: suggestion.source.id,
                     targetName: "#\(suggestion.target.name)",
+                    targetID: suggestion.target.id,
                     targetCount: suggestion.target.linkCount,
                     score: suggestion.score,
                     sourceSystemImage: "tag",
-                    targetSystemImage: "tag"
+                    targetSystemImage: "tag",
+                    reverseDirection: { store.reverseCurrentTagMergeSuggestion() },
+                    isReversingDisabled: store.isApplyingTagMergeSuggestion
                 )
             } else {
                 ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
@@ -883,7 +887,6 @@ private struct TagMergeSuggestionsToolView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Spacer()
             HStack {
                 Button("Cancel") {
                     store.cancelTagMergeSuggestionsTool()
@@ -994,11 +997,16 @@ private struct CollectionMergeSuggestionsToolView: View {
                 MergeSuggestionPairView(
                     sourceName: suggestion.source.name,
                     sourceCount: suggestion.source.linkCount,
+                    sourceID: suggestion.source.id,
                     targetName: suggestion.target.name,
+                    targetID: suggestion.target.id,
                     targetCount: suggestion.target.linkCount,
                     score: suggestion.score,
                     sourceSystemImage: suggestion.source.isPublic == true ? "folder.badge.person.crop" : "folder",
-                    targetSystemImage: suggestion.target.isPublic == true ? "folder.badge.person.crop" : "folder"
+                    targetSystemImage: suggestion.target.isPublic == true ? "folder.badge.person.crop" : "folder",
+                    reverseDirection: { store.reverseCurrentCollectionMergeSuggestion() },
+                    isReversingDisabled: store.isApplyingCollectionMergeSuggestion,
+                    reverseAccessibilityID: "reverseCollectionMergeDirectionButton"
                 )
             } else {
                 ContentUnavailableView("No Suggestions", systemImage: "checkmark.circle")
@@ -1011,7 +1019,6 @@ private struct CollectionMergeSuggestionsToolView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Spacer()
             HStack {
                 Button("Cancel") {
                     store.cancelCollectionMergeSuggestionsTool()
@@ -1063,30 +1070,58 @@ private struct CollectionMergeSuggestionsToolView: View {
 private struct MergeSuggestionPairView: View {
     var sourceName: String
     var sourceCount: Int?
+    var sourceID: Int
     var targetName: String
+    var targetID: Int
     var targetCount: Int?
     var score: Double
     var sourceSystemImage: String
     var targetSystemImage: String
+    var reverseDirection: (() -> Void)? = nil
+    var isReversingDisabled = false
+    var reverseAccessibilityID = "reverseTagMergeDirectionButton"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            suggestionRow(title: "From", name: sourceName, count: sourceCount, systemImage: sourceSystemImage)
-            Image(systemName: "arrow.down")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-            suggestionRow(title: "Into", name: targetName, count: targetCount, systemImage: targetSystemImage)
+            suggestionRow(title: "From", name: sourceName, count: sourceCount, id: sourceID, systemImage: sourceSystemImage, edge: .bottom)
+            Group {
+                if let reverseDirection {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            reverseDirection()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.title3)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isReversingDisabled)
+                    .help("Reverse merge direction")
+                    .accessibilityLabel("Reverse merge direction")
+                    .accessibilityIdentifier(reverseAccessibilityID)
+                } else {
+                    Image(systemName: "arrow.down")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            suggestionRow(title: "Into", name: targetName, count: targetCount, id: targetID, systemImage: targetSystemImage, edge: .top)
 
             Text("\(Int((score * 100).rounded()))% match")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
-        .padding(16)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .padding(reverseDirection == nil ? 16 : 0)
+        .background {
+            if reverseDirection == nil {
+                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+            }
+        }
     }
 
-    private func suggestionRow(title: String, name: String, count: Int?, systemImage: String) -> some View {
+    private func suggestionRow(title: String, name: String, count: Int?, id: Int, systemImage: String, edge: Edge) -> some View {
         HStack(spacing: 10) {
             Image(systemName: systemImage)
                 .foregroundStyle(.tint)
@@ -1097,11 +1132,21 @@ private struct MergeSuggestionPairView: View {
                     .foregroundStyle(.secondary)
                 Text(name)
                     .font(.headline)
+                    .id(id)
+                    .transition(.move(edge: edge).combined(with: .opacity))
             }
             Spacer()
             if let count {
                 Text(count, format: .number)
                     .foregroundStyle(.secondary)
+                    .id(id)
+                    .transition(.move(edge: edge).combined(with: .opacity))
+            }
+        }
+        .padding(reverseDirection == nil ? 0 : 12)
+        .background {
+            if reverseDirection != nil {
+                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
             }
         }
     }
@@ -1185,7 +1230,7 @@ private struct TagManagerView: View {
             footer
         }
         .padding(24)
-        .frame(maxWidth: 760, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .interactiveDismissDisabled(store.isTagManagerWorking)
         .confirmationDialog(
             "Delete \(selectedDeleteCount) Tags?",

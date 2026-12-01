@@ -918,6 +918,217 @@ struct Lachlan_MacWardenTests {
         #expect(deletedCount == 2)
     }
 
+    @Test func rejectedTagMergesPersistPerServerAndCanBeReset() async throws {
+        let suite = "TagMergeRejections-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://linkwarden.example.com"))
+        let credentials = LinkwardenCredentials(baseURL: server, apiKey: "test-token")
+        let session = makeSession { request in
+            try response(#"{"response":[{"id":10,"name":"Swift","ownerId":1},{"id":20,"name":"swift","ownerId":1}]}"#, for: request)
+        }
+        let cache = try LinkwardenLibraryCache(isStoredInMemory: true)
+        let firstStore = LinkwardenStore(credentials: credentials, session: session, preferences: preferences, libraryCache: cache)
+        await firstStore.scanTagMergeSuggestions()
+        #expect(firstStore.tagMergeSuggestions.count == 1)
+        firstStore.reverseCurrentTagMergeSuggestion()
+        firstStore.rejectCurrentTagMergeSuggestion()
+
+        let reopenedStore = LinkwardenStore(credentials: credentials, session: session, preferences: preferences, libraryCache: cache)
+        await reopenedStore.scanTagMergeSuggestions()
+        #expect(reopenedStore.tagMergeSuggestions.isEmpty)
+
+        let otherCredentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://other.example.com")), apiKey: "test-token")
+        let otherStore = LinkwardenStore(credentials: otherCredentials, session: session, preferences: preferences, libraryCache: cache)
+        await otherStore.scanTagMergeSuggestions()
+        #expect(otherStore.tagMergeSuggestions.count == 1)
+        otherStore.rejectCurrentTagMergeSuggestion()
+
+        reopenedStore.resetRejectedTagMerges()
+        await reopenedStore.scanTagMergeSuggestions()
+        #expect(reopenedStore.tagMergeSuggestions.count == 1)
+        await otherStore.scanTagMergeSuggestions()
+        #expect(otherStore.tagMergeSuggestions.isEmpty)
+    }
+
+    @Test func rejectingOneTagPairAllowsOtherMatches() {
+        let candidates = [
+            MergeCandidate(id: 1, name: "swift", count: 10),
+            MergeCandidate(id: 2, name: "swift", count: 5),
+            MergeCandidate(id: 3, name: "swift", count: 1)
+        ]
+        let suggestions = MergeSuggestionFinder.suggestions(for: candidates, excluding: [MergePair(1, 2)])
+        #expect(suggestions.count == 1)
+        #expect(suggestions.first.map { MergePair($0.sourceID, $0.targetID) } != MergePair(1, 2))
+    }
+
+    @Test func collectionMergeDirectionCanBeReversed() throws {
+        let store = LinkwardenStore(libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let source = LinkwardenCollection(id: 10, name: "Source", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 1, count: .init(links: 2))
+        let target = LinkwardenCollection(id: 20, name: "Target", description: nil, color: nil, parentId: nil, isPublic: true, ownerId: 1, count: .init(links: 5))
+        store.collectionMergeSuggestions = [CollectionMergeSuggestion(source: source, target: target, score: 0.9)]
+
+        store.reverseCurrentCollectionMergeSuggestion()
+        #expect(store.currentCollectionMergeSuggestion?.source == target)
+        #expect(store.currentCollectionMergeSuggestion?.target == source)
+        #expect(store.currentCollectionMergeSuggestion?.score == 0.9)
+        store.isApplyingCollectionMergeSuggestion = true
+        store.reverseCurrentCollectionMergeSuggestion()
+        #expect(store.currentCollectionMergeSuggestion?.source == target)
+        store.isApplyingCollectionMergeSuggestion = false
+        store.reverseCurrentCollectionMergeSuggestion()
+        #expect(store.currentCollectionMergeSuggestion?.source == source)
+        #expect(store.currentCollectionMergeSuggestion?.target == target)
+        store.currentCollectionMergeSuggestionIndex = 1
+        store.reverseCurrentCollectionMergeSuggestion()
+        #expect(store.collectionMergeSuggestions.count == 1)
+    }
+
+    @Test func reversedCollectionMergeMovesLinksToNewTarget() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let recorder = TagMergeRequestRecorder()
+        let session = makeSession { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/v1/links"):
+                let items = URLComponents(url: try requireValue(request.url), resolvingAgainstBaseURL: false)?.queryItems
+                try requireMockCondition(items?.first(where: { $0.name == "collectionId" })?.value == "20")
+                recorder.recordFetch()
+                return try response(#"{"response":[{"id":42,"name":"Example","url":"https://example.com","collectionId":20}]}"#, for: request)
+            case ("PUT", "/api/v1/links/42"):
+                let body = try request.jsonBody()
+                let collection = try requireValue(body["collection"] as? [String: Any])
+                try requireMockCondition(collection["id"] as? Int == 10)
+                recorder.recordUpdate()
+                return try response(#"{"response":{"id":42,"name":"Example","url":"https://example.com","collectionId":10}}"#, for: request)
+            case ("DELETE", "/api/v1/collections/20"):
+                recorder.recordDelete()
+                return try response(#"{"response":{"id":20,"name":"Target"}}"#, for: request)
+            case ("GET", "/api/v1/collections"):
+                return try response(#"{"response":[{"id":10,"name":"Source","ownerId":1}]}"#, for: request)
+            case ("GET", "/api/v1/tags"):
+                return try response(#"{"response":[]}"#, for: request)
+            case ("GET", "/api/v1/search"):
+                return try response(#"{"data":{"nextCursor":null,"links":[]}}"#, for: request)
+            default:
+                throw TestAPIError.unexpectedRequest("unexpected endpoint")
+            }
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let source = LinkwardenCollection(id: 10, name: "Source", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 1, count: nil)
+        let target = LinkwardenCollection(id: 20, name: "Target", description: nil, color: nil, parentId: nil, isPublic: false, ownerId: 1, count: nil)
+        store.collectionMergeSuggestions = [CollectionMergeSuggestion(source: source, target: target, score: 0.9)]
+
+        store.reverseCurrentCollectionMergeSuggestion()
+        await store.acceptCurrentCollectionMergeSuggestion()
+        #expect(recorder.counts == [1, 1, 1])
+        #expect(store.acceptedCollectionMergeSuggestions == 1)
+        #expect(store.collectionMergeSuggestionsStep == .finished)
+    }
+
+    @Test func rejectedCollectionMergesPersistSeparatelyAndCanBeReset() async throws {
+        let suite = "CollectionMergeRejections-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let session = makeSession { request in
+            try response(#"{"response":[{"id":10,"name":"Swift","ownerId":1},{"id":20,"name":"swift","ownerId":1}]}"#, for: request)
+        }
+        let cache = try LinkwardenLibraryCache(isStoredInMemory: true)
+        let firstStore = LinkwardenStore(credentials: credentials, session: session, preferences: preferences, libraryCache: cache)
+        await firstStore.scanCollectionMergeSuggestions()
+        #expect(firstStore.collectionMergeSuggestions.count == 1)
+        firstStore.reverseCurrentCollectionMergeSuggestion()
+        firstStore.rejectCurrentCollectionMergeSuggestion()
+
+        let reopenedStore = LinkwardenStore(credentials: credentials, session: session, preferences: preferences, libraryCache: cache)
+        await reopenedStore.scanCollectionMergeSuggestions()
+        #expect(reopenedStore.collectionMergeSuggestions.isEmpty)
+        await reopenedStore.scanTagMergeSuggestions()
+        #expect(reopenedStore.tagMergeSuggestions.count == 1)
+
+        let otherCredentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://other.example.com")), apiKey: "test-token")
+        let otherStore = LinkwardenStore(credentials: otherCredentials, session: session, preferences: preferences, libraryCache: cache)
+        await otherStore.scanCollectionMergeSuggestions()
+        #expect(otherStore.collectionMergeSuggestions.count == 1)
+        otherStore.rejectCurrentCollectionMergeSuggestion()
+
+        reopenedStore.resetRejectedCollectionMerges()
+        await reopenedStore.scanCollectionMergeSuggestions()
+        #expect(reopenedStore.collectionMergeSuggestions.count == 1)
+        await otherStore.scanCollectionMergeSuggestions()
+        #expect(otherStore.collectionMergeSuggestions.isEmpty)
+    }
+
+    @Test func reversingTagSuggestionSwapsAndRestoresDirection() throws {
+        let store = LinkwardenStore(libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let source = LinkwardenTag(id: 10, name: "source", ownerId: 1, count: .init(links: 2))
+        let target = LinkwardenTag(id: 20, name: "target", ownerId: 1, count: .init(links: 5))
+        store.tagMergeSuggestions = [TagMergeSuggestion(source: source, target: target, score: 0.9)]
+
+        store.reverseCurrentTagMergeSuggestion()
+        #expect(store.currentTagMergeSuggestion?.source == target)
+        #expect(store.currentTagMergeSuggestion?.target == source)
+        #expect(store.currentTagMergeSuggestion?.score == 0.9)
+
+        store.isApplyingTagMergeSuggestion = true
+        store.reverseCurrentTagMergeSuggestion()
+        #expect(store.currentTagMergeSuggestion?.source == target)
+
+        store.isApplyingTagMergeSuggestion = false
+        store.reverseCurrentTagMergeSuggestion()
+        #expect(store.currentTagMergeSuggestion?.source == source)
+        #expect(store.currentTagMergeSuggestion?.target == target)
+
+        store.currentTagMergeSuggestionIndex = 1
+        store.reverseCurrentTagMergeSuggestion()
+        #expect(store.tagMergeSuggestions.count == 1)
+    }
+
+    @Test func acceptingReversedTagSuggestionMovesLinksAndDeletesNewSource() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let recorder = TagMergeRequestRecorder()
+        let session = makeSession { request in
+            let path = request.url?.path
+            switch (request.httpMethod, path) {
+            case ("GET", "/api/v1/links"):
+                let items = URLComponents(url: try requireValue(request.url), resolvingAgainstBaseURL: false)?.queryItems
+                try requireMockCondition(items?.first(where: { $0.name == "tagId" })?.value == "20")
+                recorder.recordFetch()
+                return try response(#"{"response":[{"id":42,"name":"Example","url":"https://example.com","tags":[{"id":20,"name":"target","ownerId":1}]}]}"#, for: request)
+            case ("PUT", "/api/v1/links/42"):
+                let body = try request.jsonBody()
+                let tags = try requireValue(body["tags"] as? [[String: Any]])
+                try requireMockCondition(tags.compactMap { $0["id"] as? Int } == [10])
+                recorder.recordUpdate()
+                return try response(#"{"response":{"id":42,"name":"Example","url":"https://example.com","tags":[{"id":10,"name":"source","ownerId":1}]}}"#, for: request)
+            case ("DELETE", "/api/v1/tags"):
+                let body = try request.jsonBody()
+                try requireMockCondition(body["tagIds"] as? [Int] == [20])
+                recorder.recordDelete()
+                return try response(#"{"response":1}"#, for: request)
+            case ("GET", "/api/v1/collections"):
+                return try response(#"{"response":[]}"#, for: request)
+            case ("GET", "/api/v1/tags"):
+                return try response(#"{"response":[{"id":10,"name":"source","ownerId":1}]}"#, for: request)
+            case ("GET", "/api/v1/search"):
+                return try response(#"{"data":{"nextCursor":null,"links":[]}}"#, for: request)
+            default:
+                throw TestAPIError.unexpectedRequest("unexpected endpoint")
+            }
+        }
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+        let source = LinkwardenTag(id: 10, name: "source", ownerId: 1, count: nil)
+        let target = LinkwardenTag(id: 20, name: "target", ownerId: 1, count: nil)
+        store.tagMergeSuggestions = [TagMergeSuggestion(source: source, target: target, score: 0.9)]
+
+        store.reverseCurrentTagMergeSuggestion()
+        await store.acceptCurrentTagMergeSuggestion()
+
+        #expect(recorder.counts == [1, 1, 1])
+        #expect(store.acceptedTagMergeSuggestions == 1)
+        #expect(store.tagMergeSuggestionsStep == .finished)
+    }
+
     @Test func mergeSuggestionsMatchCasePunctuationAndDiacritics() throws {
         let suggestions = MergeSuggestionFinder.suggestions(for: [
             MergeCandidate(id: 1, name: "Cafe Links", count: 12),
@@ -1058,6 +1269,16 @@ private enum TestAPIError: Error {
     case invalidBody
     case unexpectedRequest(String)
     case missingAuthorization
+}
+
+private final class TagMergeRequestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values = [0, 0, 0]
+
+    var counts: [Int] { lock.withLock { values } }
+    func recordFetch() { lock.withLock { values[0] += 1 } }
+    func recordUpdate() { lock.withLock { values[1] += 1 } }
+    func recordDelete() { lock.withLock { values[2] += 1 } }
 }
 
 private final class LinkEditRequestRecorder: @unchecked Sendable {

@@ -184,6 +184,7 @@ final class LinkwardenStore {
     private let credentialStore = LinkwardenCredentialStore()
     private var credentials: LinkwardenCredentials?
     private let session: URLSession
+    private let preferences: UserDefaults
     private let libraryCache: LinkwardenLibraryCache?
     private let badURLCache: LinkwardenBadURLCache?
     private let preservedFormatDestinationProvider: @MainActor (String) -> URL?
@@ -193,6 +194,7 @@ final class LinkwardenStore {
     init(
         credentials: LinkwardenCredentials? = nil,
         session: URLSession = .shared,
+        preferences: UserDefaults = .standard,
         libraryCache: LinkwardenLibraryCache? = nil,
         badURLCache: LinkwardenBadURLCache? = nil,
         preservedFormatDestinationProvider: @escaping @MainActor (String) -> URL? = { suggestedName in
@@ -206,6 +208,7 @@ final class LinkwardenStore {
         }
     ) {
         self.session = session
+        self.preferences = preferences
         self.libraryCache = libraryCache ?? (try? LinkwardenLibraryCache())
         self.badURLCache = badURLCache ?? (try? LinkwardenBadURLCache())
         self.preservedFormatDestinationProvider = preservedFormatDestinationProvider
@@ -813,7 +816,7 @@ final class LinkwardenStore {
             try Task.checkCancellation()
             tags = fetchedTags
             let candidates = fetchedTags.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) }
-            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates)
+            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates, excluding: rejectedTagMergePairs)
             try Task.checkCancellation()
             tagMergeSuggestions = suggestions
                 .compactMap { suggestion in
@@ -831,6 +834,15 @@ final class LinkwardenStore {
         } catch {
             if !Task.isCancelled { handle(error) }
         }
+    }
+
+    func reverseCurrentTagMergeSuggestion() {
+        guard !isApplyingTagMergeSuggestion,
+              tagMergeSuggestions.indices.contains(currentTagMergeSuggestionIndex) else { return }
+        let index = currentTagMergeSuggestionIndex
+        let source = tagMergeSuggestions[index].source
+        tagMergeSuggestions[index].source = tagMergeSuggestions[index].target
+        tagMergeSuggestions[index].target = source
     }
 
     func acceptCurrentTagMergeSuggestion() async {
@@ -855,9 +867,45 @@ final class LinkwardenStore {
         }
     }
 
+    private var rejectedTagMergePairs: Set<MergePair> {
+        guard let credentials,
+              let data = preferences.data(forKey: "rejectedTagMergePairs"),
+              let saved = try? JSONDecoder().decode([String: Set<MergePair>].self, from: data) else { return [] }
+        return saved[credentials.baseURL.absoluteString] ?? []
+    }
+
     func rejectCurrentTagMergeSuggestion() {
+        guard let suggestion = currentTagMergeSuggestion, let credentials, !isApplyingTagMergeSuggestion else { return }
+        let key = "rejectedTagMergePairs"
+        let saved = preferences.data(forKey: key).flatMap {
+            try? JSONDecoder().decode([String: Set<MergePair>].self, from: $0)
+        } ?? [:]
+        var updated = saved
+        updated[credentials.baseURL.absoluteString, default: []].insert(
+            MergePair(suggestion.source.id, suggestion.target.id)
+        )
+        guard let data = try? JSONEncoder().encode(updated) else {
+            statusMessage = "Could not save the rejected tag merge."
+            return
+        }
+        preferences.set(data, forKey: key)
         rejectedTagMergeSuggestions += 1
         advanceTagMergeSuggestion()
+    }
+
+    func resetRejectedTagMerges() {
+        guard let credentials, !isScanningTagMergeSuggestions else { return }
+        let key = "rejectedTagMergePairs"
+        var saved = preferences.data(forKey: key).flatMap {
+            try? JSONDecoder().decode([String: Set<MergePair>].self, from: $0)
+        } ?? [:]
+        saved.removeValue(forKey: credentials.baseURL.absoluteString)
+        guard let data = try? JSONEncoder().encode(saved) else {
+            statusMessage = "Could not reset rejected tag merges."
+            return
+        }
+        preferences.set(data, forKey: key)
+        statusMessage = "Reset rejected tag merges. Scan again to see suggestions."
     }
 
     func cancelTagMergeSuggestionsTool() {
@@ -898,7 +946,7 @@ final class LinkwardenStore {
             try Task.checkCancellation()
             collections = fetchedCollections
             let candidates = fetchedCollections.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) }
-            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates)
+            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates, excluding: rejectedCollectionMergePairs)
             try Task.checkCancellation()
             collectionMergeSuggestions = suggestions
                 .compactMap { suggestion in
@@ -916,6 +964,15 @@ final class LinkwardenStore {
         } catch {
             if !Task.isCancelled { handle(error) }
         }
+    }
+
+    func reverseCurrentCollectionMergeSuggestion() {
+        guard !isApplyingCollectionMergeSuggestion,
+              collectionMergeSuggestions.indices.contains(currentCollectionMergeSuggestionIndex) else { return }
+        let index = currentCollectionMergeSuggestionIndex
+        let source = collectionMergeSuggestions[index].source
+        collectionMergeSuggestions[index].source = collectionMergeSuggestions[index].target
+        collectionMergeSuggestions[index].target = source
     }
 
     func acceptCurrentCollectionMergeSuggestion() async {
@@ -940,9 +997,44 @@ final class LinkwardenStore {
         }
     }
 
+    private var rejectedCollectionMergePairs: Set<MergePair> {
+        guard let credentials,
+              let data = preferences.data(forKey: "rejectedCollectionMergePairs"),
+              let saved = try? JSONDecoder().decode([String: Set<MergePair>].self, from: data) else { return [] }
+        return saved[credentials.baseURL.absoluteString] ?? []
+    }
+
     func rejectCurrentCollectionMergeSuggestion() {
+        guard let suggestion = currentCollectionMergeSuggestion, let credentials, !isApplyingCollectionMergeSuggestion else { return }
+        let key = "rejectedCollectionMergePairs"
+        var saved = preferences.data(forKey: key).flatMap {
+            try? JSONDecoder().decode([String: Set<MergePair>].self, from: $0)
+        } ?? [:]
+        saved[credentials.baseURL.absoluteString, default: []].insert(
+            MergePair(suggestion.source.id, suggestion.target.id)
+        )
+        guard let data = try? JSONEncoder().encode(saved) else {
+            statusMessage = "Could not save the rejected collection merge."
+            return
+        }
+        preferences.set(data, forKey: key)
         rejectedCollectionMergeSuggestions += 1
         advanceCollectionMergeSuggestion()
+    }
+
+    func resetRejectedCollectionMerges() {
+        guard let credentials, !isScanningCollectionMergeSuggestions else { return }
+        let key = "rejectedCollectionMergePairs"
+        var saved = preferences.data(forKey: key).flatMap {
+            try? JSONDecoder().decode([String: Set<MergePair>].self, from: $0)
+        } ?? [:]
+        saved.removeValue(forKey: credentials.baseURL.absoluteString)
+        guard let data = try? JSONEncoder().encode(saved) else {
+            statusMessage = "Could not reset rejected collection merges."
+            return
+        }
+        preferences.set(data, forKey: key)
+        statusMessage = "Reset rejected collection merges. Scan again to see suggestions."
     }
 
     func cancelCollectionMergeSuggestionsTool() {
@@ -1986,10 +2078,20 @@ struct MergeSuggestionCandidate: Sendable {
     var score: Double
 }
 
+nonisolated struct MergePair: Hashable, Codable, Sendable {
+    let first: Int
+    let second: Int
+
+    nonisolated init(_ first: Int, _ second: Int) {
+        self.first = min(first, second)
+        self.second = max(first, second)
+    }
+}
+
 enum MergeSuggestionFinder {
-    nonisolated static func cancellableSuggestions(for candidates: [MergeCandidate]) async -> [MergeSuggestionCandidate] {
+    nonisolated static func cancellableSuggestions(for candidates: [MergeCandidate], excluding: Set<MergePair> = []) async -> [MergeSuggestionCandidate] {
         let task = Task.detached {
-            suggestions(for: candidates)
+            suggestions(for: candidates, excluding: excluding)
         }
         return await withTaskCancellationHandler {
             await task.value
@@ -2001,7 +2103,7 @@ enum MergeSuggestionFinder {
     nonisolated private static let minimumScore = 0.76
     nonisolated private static let maximumSuggestions = 100
 
-    nonisolated static func suggestions(for candidates: [MergeCandidate]) -> [MergeSuggestionCandidate] {
+    nonisolated static func suggestions(for candidates: [MergeCandidate], excluding: Set<MergePair> = []) -> [MergeSuggestionCandidate] {
         let preparedCandidates = candidates
             .map { PreparedMergeCandidate(candidate: $0, normalizedName: MergeNameSimilarity.normalized($0.name)) }
             .filter { !$0.normalizedName.isEmpty }
@@ -2013,6 +2115,7 @@ enum MergeSuggestionFinder {
                 if Task.isCancelled { return [] }
                 let first = preparedCandidates[firstIndex]
                 let second = preparedCandidates[secondIndex]
+                guard !excluding.contains(MergePair(first.candidate.id, second.candidate.id)) else { continue }
                 guard shouldCompare(first.normalizedName, second.normalizedName) else { continue }
 
                 let score = MergeNameSimilarity.score(normalizedFirst: first.normalizedName, normalizedSecond: second.normalizedName)

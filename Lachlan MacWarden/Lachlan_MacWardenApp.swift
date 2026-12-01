@@ -38,6 +38,32 @@ private struct PreferencesView: View {
 
     var body: some View {
         Form {
+            Section("Tag Merge Suggestions") {
+                Text("Rejected tag pairs are remembered for this server. Reset them to include them in future scans.")
+                    .foregroundStyle(.secondary)
+
+                Button(role: .destructive) {
+                    store.resetRejectedTagMerges()
+                } label: {
+                    Label("Reset Rejected Tag Merges", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(!store.isConnected || store.isScanningTagMergeSuggestions)
+                .accessibilityIdentifier("resetRejectedTagMergesButton")
+            }
+
+            Section("Collection Merge Suggestions") {
+                Text("Rejected collection pairs are remembered for this server. Reset them to include them in future scans.")
+                    .foregroundStyle(.secondary)
+
+                Button(role: .destructive) {
+                    store.resetRejectedCollectionMerges()
+                } label: {
+                    Label("Reset Rejected Collection Merges", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(!store.isConnected || store.isScanningCollectionMergeSuggestions)
+                .accessibilityIdentifier("resetRejectedCollectionMergesButton")
+            }
+
             Section("Dead Link Checker") {
                 Text("Failed URLs are cached for one day so repeated scans do not retest them.")
                     .foregroundStyle(.secondary)
