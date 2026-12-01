@@ -498,8 +498,6 @@ private struct LinkDeduplicationToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            suggestionHeader(title: "Deduplicate Links", systemImage: "link.badge.plus")
-
             switch store.linkDeduplicationStep {
             case .scan:
                 scanStep
@@ -541,24 +539,27 @@ private struct LinkDeduplicationToolView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Links",
                     systemImage: "magnifyingglass",
                     description: Text("Find duplicate URLs and review each merge.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
 
             HStack {
-                Button("Cancel") {
-                    store.cancelLinkDeduplicationTool()
+                if store.isScanningLinkDuplicates {
+                    Button("Stop") {
+                        store.stopToolScan(.deduplicate)
+                    }
+                    .accessibilityIdentifier("stopScan-deduplicate")
                 }
-                .disabled(store.isScanningLinkDuplicates)
-                Spacer()
                 Button {
-                    Task { await store.scanLinkDuplicates() }
+                    store.startToolScan(.deduplicate)
                 } label: {
                     Label("Scan", systemImage: "magnifyingglass")
                 }
@@ -567,6 +568,7 @@ private struct LinkDeduplicationToolView: View {
                 .disabled(store.isScanningLinkDuplicates)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reviewStep: some View {
@@ -754,7 +756,7 @@ private struct LinkDeduplicationToolView: View {
             Spacer()
             HStack {
                 Button("Rescan") {
-                    Task { await store.scanLinkDuplicates() }
+                    store.startToolScan(.deduplicate)
                 }
                 Spacer()
                 Button("Done") {
@@ -807,8 +809,6 @@ private struct TagMergeSuggestionsToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            suggestionHeader(title: "Tag Merge Suggestions", systemImage: "tag")
-
             switch store.tagMergeSuggestionsStep {
             case .scan:
                 scanStep
@@ -827,23 +827,26 @@ private struct TagMergeSuggestionsToolView: View {
         VStack(spacing: 16) {
             if store.isScanningTagMergeSuggestions {
                 LinearLoadingView(title: "Scanning tags...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Tags",
                     systemImage: "magnifyingglass",
                     description: Text("Find similar tag names and review each possible merge.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
             HStack {
-                Button("Cancel") {
-                    store.cancelTagMergeSuggestionsTool()
+                if store.isScanningTagMergeSuggestions {
+                    Button("Stop") {
+                        store.stopToolScan(.tagMerge)
+                    }
+                    .accessibilityIdentifier("stopScan-tagMerge")
                 }
-                .disabled(store.isScanningTagMergeSuggestions)
-                Spacer()
                 Button {
-                    Task { await store.scanTagMergeSuggestions() }
+                    store.startToolScan(.tagMerge)
                 } label: {
                     Label(store.isScanningTagMergeSuggestions ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
@@ -851,6 +854,7 @@ private struct TagMergeSuggestionsToolView: View {
                 .disabled(store.isScanningTagMergeSuggestions)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reviewStep: some View {
@@ -916,7 +920,7 @@ private struct TagMergeSuggestionsToolView: View {
             Spacer()
             HStack {
                 Button("Rescan") {
-                    Task { await store.scanTagMergeSuggestions() }
+                    store.startToolScan(.tagMerge)
                 }
                 Spacer()
                 Button("Done") {
@@ -933,8 +937,6 @@ private struct CollectionMergeSuggestionsToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            suggestionHeader(title: "Collection Merge Suggestions", systemImage: "folder")
-
             switch store.collectionMergeSuggestionsStep {
             case .scan:
                 scanStep
@@ -953,23 +955,26 @@ private struct CollectionMergeSuggestionsToolView: View {
         VStack(spacing: 16) {
             if store.isScanningCollectionMergeSuggestions {
                 LinearLoadingView(title: "Scanning collections...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Collections",
                     systemImage: "magnifyingglass",
                     description: Text("Find similar collection names and review each possible merge.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
             HStack {
-                Button("Cancel") {
-                    store.cancelCollectionMergeSuggestionsTool()
+                if store.isScanningCollectionMergeSuggestions {
+                    Button("Stop") {
+                        store.stopToolScan(.collectionMerge)
+                    }
+                    .accessibilityIdentifier("stopScan-collectionMerge")
                 }
-                .disabled(store.isScanningCollectionMergeSuggestions)
-                Spacer()
                 Button {
-                    Task { await store.scanCollectionMergeSuggestions() }
+                    store.startToolScan(.collectionMerge)
                 } label: {
                     Label(store.isScanningCollectionMergeSuggestions ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
@@ -977,6 +982,7 @@ private struct CollectionMergeSuggestionsToolView: View {
                 .disabled(store.isScanningCollectionMergeSuggestions)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reviewStep: some View {
@@ -1042,7 +1048,7 @@ private struct CollectionMergeSuggestionsToolView: View {
             Spacer()
             HStack {
                 Button("Rescan") {
-                    Task { await store.scanCollectionMergeSuggestions() }
+                    store.startToolScan(.collectionMerge)
                 }
                 Spacer()
                 Button("Done") {
@@ -1101,16 +1107,6 @@ private struct MergeSuggestionPairView: View {
     }
 }
 
-private func suggestionHeader(title: String, systemImage: String) -> some View {
-    HStack(spacing: 10) {
-        Image(systemName: systemImage)
-            .font(.title2)
-            .foregroundStyle(.tint)
-        Text(title)
-            .font(.title2.weight(.semibold))
-    }
-}
-
 private struct TagManagerView: View {
     @Bindable var store: LinkwardenStore
     @State private var tagSearchText = ""
@@ -1133,8 +1129,6 @@ private struct TagManagerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header
-
             Picker("Mode", selection: $store.tagManagerMode) {
                 ForEach(TagManagerMode.allCases) { mode in
                     Label(mode.title, systemImage: mode.systemImage)
@@ -1221,16 +1215,6 @@ private struct TagManagerView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "tag")
-                .font(.title2)
-                .foregroundStyle(.tint)
-            Text("Tag Manager")
-                .font(.title2.weight(.semibold))
-        }
-    }
-
     private var deleteTagsView: some View {
         VStack(alignment: .leading, spacing: 12) {
             if store.tags.isEmpty {
@@ -1288,11 +1272,6 @@ private struct TagManagerView: View {
 
     private var footer: some View {
         HStack {
-            Button("Cancel") {
-                store.cancelTagManager()
-            }
-            .disabled(store.isTagManagerWorking)
-
             Spacer()
 
             switch store.tagManagerMode {
@@ -1373,8 +1352,6 @@ private struct EmptyTagsToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header
-
             switch store.emptyTagsStep {
             case .scan:
                 scanStep
@@ -1393,37 +1370,30 @@ private struct EmptyTagsToolView: View {
         .interactiveDismissDisabled(store.isDeletingEmptyTags || store.isScanningEmptyTags)
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "tag.slash")
-                .font(.title2)
-                .foregroundStyle(.tint)
-            Text("Delete Empty Tags")
-                .font(.title2.weight(.semibold))
-        }
-    }
-
     private var scanStep: some View {
         VStack(spacing: 16) {
             if store.isScanningEmptyTags {
                 LinearLoadingView(title: "Scanning tags...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Tags",
                     systemImage: "magnifyingglass",
                     description: Text("Find tags with zero links before choosing what to delete.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
             HStack {
-                Button("Cancel") {
-                    store.cancelEmptyTagsTool()
+                if store.isScanningEmptyTags {
+                    Button("Stop") {
+                        store.stopToolScan(.emptyTags)
+                    }
+                    .accessibilityIdentifier("stopScan-emptyTags")
                 }
-                .disabled(store.isScanningEmptyTags)
-                Spacer()
                 Button {
-                    Task { await store.scanEmptyTags() }
+                    store.startToolScan(.emptyTags)
                 } label: {
                     Label(store.isScanningEmptyTags ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
@@ -1431,6 +1401,7 @@ private struct EmptyTagsToolView: View {
                 .disabled(store.isScanningEmptyTags)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reviewStep: some View {
@@ -1457,7 +1428,7 @@ private struct EmptyTagsToolView: View {
                 }
                 Spacer()
                 Button("Rescan") {
-                    Task { await store.scanEmptyTags() }
+                    store.startToolScan(.emptyTags)
                 }
                 .disabled(store.isScanningEmptyTags)
                 Button {
@@ -1550,8 +1521,6 @@ private struct EmptyCollectionsToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header
-
             switch store.emptyCollectionsStep {
             case .scan:
                 scanStep
@@ -1570,37 +1539,30 @@ private struct EmptyCollectionsToolView: View {
         .interactiveDismissDisabled(store.isDeletingEmptyCollections || store.isScanningEmptyCollections)
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "folder.badge.minus")
-                .font(.title2)
-                .foregroundStyle(.tint)
-            Text("Delete Empty Collections")
-                .font(.title2.weight(.semibold))
-        }
-    }
-
     private var scanStep: some View {
         VStack(spacing: 16) {
             if store.isScanningEmptyCollections {
                 LinearLoadingView(title: "Scanning collections...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Collections",
                     systemImage: "magnifyingglass",
                     description: Text("Find collections with zero links before choosing what to delete.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
             HStack {
-                Button("Cancel") {
-                    store.cancelEmptyCollectionsTool()
+                if store.isScanningEmptyCollections {
+                    Button("Stop") {
+                        store.stopToolScan(.emptyCollections)
+                    }
+                    .accessibilityIdentifier("stopScan-emptyCollections")
                 }
-                .disabled(store.isScanningEmptyCollections)
-                Spacer()
                 Button {
-                    Task { await store.scanEmptyCollections() }
+                    store.startToolScan(.emptyCollections)
                 } label: {
                     Label(store.isScanningEmptyCollections ? "Scanning..." : "Scan", systemImage: "magnifyingglass")
                 }
@@ -1608,6 +1570,7 @@ private struct EmptyCollectionsToolView: View {
                 .disabled(store.isScanningEmptyCollections)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var reviewStep: some View {
@@ -1645,7 +1608,7 @@ private struct EmptyCollectionsToolView: View {
                 }
                 Spacer()
                 Button("Rescan") {
-                    Task { await store.scanEmptyCollections() }
+                    store.startToolScan(.emptyCollections)
                 }
                 .disabled(store.isScanningEmptyCollections)
                 Button {
@@ -2503,9 +2466,6 @@ private struct DeadLinkToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Find Dead Links", systemImage: "exclamationmark.magnifyingglass")
-                .font(.title2.weight(.semibold))
-
             switch store.deadLinkScanStep {
             case .scan:
                 DeadLinkScanView(store: store)
@@ -2535,26 +2495,24 @@ private struct DeadLinkScanView: View {
                     Text("Checked \(store.deadLinkScanProgress) of \(store.deadLinkScanTotal) unique URLs.")
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView(
                     "Scan Links",
                     systemImage: "exclamationmark.magnifyingglass",
                     description: Text(store.deadLinkScanError ?? "Check each unique URL for connection failures and HTTP errors. Results should be reviewed before deleting.")
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
             }
 
             HStack {
-                Button(store.isScanningDeadLinks ? "Stop" : "Cancel") {
-                    if store.isScanningDeadLinks {
+                if store.isScanningDeadLinks {
+                    Button("Stop") {
                         store.stopDeadLinkScan()
-                    } else {
-                        store.cancelDeadLinkTool()
                     }
                 }
-
-                Spacer()
 
                 Button {
                     store.startDeadLinkScan()
@@ -2566,6 +2524,7 @@ private struct DeadLinkScanView: View {
                 .accessibilityIdentifier("scanDeadLinksButton")
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

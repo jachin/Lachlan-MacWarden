@@ -178,6 +178,7 @@ final class LinkwardenStore {
     var deadLinkScanError: String?
     private var deadLinkToolRunID = UUID()
     private var deadLinkScanTask: Task<Void, Never>?
+    private var toolScanTasks: [WorkspaceTool: Task<Void, Never>] = [:]
     var deletedDeadLinkCount = 0
 
     private let credentialStore = LinkwardenCredentialStore()
@@ -478,7 +479,39 @@ final class LinkwardenStore {
         isEmptyCollectionsToolPresented = true
     }
 
+    func startToolScan(_ tool: WorkspaceTool) {
+        guard toolScanTasks[tool] == nil else { return }
+        switch tool {
+        case .deduplicate: linkDeduplicationStep = .scan
+        case .tagMerge: tagMergeSuggestionsStep = .scan
+        case .collectionMerge: collectionMergeSuggestionsStep = .scan
+        case .emptyTags: emptyTagsStep = .scan
+        case .emptyCollections: emptyCollectionsStep = .scan
+        case .deadLinks:
+            startDeadLinkScan()
+            return
+        case .tagManager:
+            return
+        }
+        toolScanTasks[tool] = Task {
+            switch tool {
+            case .deduplicate: await scanLinkDuplicates()
+            case .tagMerge: await scanTagMergeSuggestions()
+            case .collectionMerge: await scanCollectionMergeSuggestions()
+            case .emptyTags: await scanEmptyTags()
+            case .emptyCollections: await scanEmptyCollections()
+            case .deadLinks, .tagManager: break
+            }
+            toolScanTasks[tool] = nil
+        }
+    }
+
+    func stopToolScan(_ tool: WorkspaceTool) {
+        toolScanTasks[tool]?.cancel()
+    }
+
     func scanEmptyCollections() async {
+        guard !Task.isCancelled else { return }
         guard let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -490,13 +523,14 @@ final class LinkwardenStore {
         do {
             let fetchedCollections = try await client.collections()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             collections = fetchedCollections
             emptyCollectionCandidates = fetchedCollections.filter { $0.linkCount == 0 }
             selectedEmptyCollectionIDs = Set(emptyCollectionCandidates.map(\.id))
             emptyCollectionsStep = .review
             statusMessage = "Found \(emptyCollectionCandidates.count) empty collections."
         } catch {
-            handle(error)
+            if !Task.isCancelled { handle(error) }
         }
     }
 
@@ -562,6 +596,7 @@ final class LinkwardenStore {
     }
 
     func scanEmptyTags() async {
+        guard !Task.isCancelled else { return }
         guard let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -573,13 +608,14 @@ final class LinkwardenStore {
         do {
             let fetchedTags = try await client.tags()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             tags = fetchedTags
             emptyTagCandidates = fetchedTags.filter { $0.linkCount == 0 }
             selectedEmptyTagIDs = Set(emptyTagCandidates.map(\.id))
             emptyTagsStep = .review
             statusMessage = "Found \(emptyTagCandidates.count) empty tags."
         } catch {
-            handle(error)
+            if !Task.isCancelled { handle(error) }
         }
     }
 
@@ -762,6 +798,7 @@ final class LinkwardenStore {
     }
 
     func scanTagMergeSuggestions() async {
+        guard !Task.isCancelled else { return }
         guard let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -773,9 +810,12 @@ final class LinkwardenStore {
         do {
             let fetchedTags = try await client.tags()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             tags = fetchedTags
-            tagMergeSuggestions = MergeSuggestionFinder
-                .suggestions(for: fetchedTags.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) })
+            let candidates = fetchedTags.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) }
+            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates)
+            try Task.checkCancellation()
+            tagMergeSuggestions = suggestions
                 .compactMap { suggestion in
                     guard
                         let source = fetchedTags.first(where: { $0.id == suggestion.sourceID }),
@@ -789,7 +829,7 @@ final class LinkwardenStore {
             tagMergeSuggestionsStep = tagMergeSuggestions.isEmpty ? .finished : .review
             statusMessage = "Found \(tagMergeSuggestions.count) tag merge suggestions."
         } catch {
-            handle(error)
+            if !Task.isCancelled { handle(error) }
         }
     }
 
@@ -843,6 +883,7 @@ final class LinkwardenStore {
     }
 
     func scanCollectionMergeSuggestions() async {
+        guard !Task.isCancelled else { return }
         guard let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -854,9 +895,12 @@ final class LinkwardenStore {
         do {
             let fetchedCollections = try await client.collections()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             collections = fetchedCollections
-            collectionMergeSuggestions = MergeSuggestionFinder
-                .suggestions(for: fetchedCollections.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) })
+            let candidates = fetchedCollections.map { MergeCandidate(id: $0.id, name: $0.name, count: $0.linkCount ?? 0) }
+            let suggestions = await MergeSuggestionFinder.cancellableSuggestions(for: candidates)
+            try Task.checkCancellation()
+            collectionMergeSuggestions = suggestions
                 .compactMap { suggestion in
                     guard
                         let source = fetchedCollections.first(where: { $0.id == suggestion.sourceID }),
@@ -870,7 +914,7 @@ final class LinkwardenStore {
             collectionMergeSuggestionsStep = collectionMergeSuggestions.isEmpty ? .finished : .review
             statusMessage = "Found \(collectionMergeSuggestions.count) collection merge suggestions."
         } catch {
-            handle(error)
+            if !Task.isCancelled { handle(error) }
         }
     }
 
@@ -1159,6 +1203,7 @@ final class LinkwardenStore {
     }
 
     func scanLinkDuplicates() async {
+        guard !Task.isCancelled else { return }
         guard let client else {
             statusMessage = LinkwardenAPIError.missingCredentials.localizedDescription
             return
@@ -1177,6 +1222,7 @@ final class LinkwardenStore {
         do {
             collections = try await client.collections()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             let estimatedTotal = max(estimatedLinkTotal(in: collections), 1)
             linkDeduplicationLoadProgress = 0
             linkDeduplicationLoadProgressTotal = estimatedTotal
@@ -1184,6 +1230,7 @@ final class LinkwardenStore {
 
             tags = try await client.tags()
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            try Task.checkCancellation()
             linkDeduplicationProgressLabel = "Loading links..."
 
             let allLinks = try await client.allLinks { loadedLinks, hasMore in
@@ -1193,6 +1240,7 @@ final class LinkwardenStore {
                 self.linkDeduplicationProgressLabel = "Loaded \(loadedLinks) links."
             }
 
+            try Task.checkCancellation()
             linkDeduplicationLoadProgress = allLinks.count
             linkDeduplicationLoadProgressTotal = max(linkDeduplicationLoadProgressTotal, allLinks.count, 1)
             linkDeduplicationAnalysisProgress = 0
@@ -1203,6 +1251,7 @@ final class LinkwardenStore {
                 self.linkDeduplicationAnalysisProgressTotal = max(totalWork, 1)
                 self.linkDeduplicationProgressLabel = "Analyzing links..."
             }
+            try Task.checkCancellation()
             linkDuplicateGroups = duplicateGroups
             linkDeduplicationAnalysisProgress = linkDeduplicationAnalysisProgressTotal
             linkDeduplicationProgressLabel = "Found \(linkDuplicateGroups.count) duplicate groups."
@@ -1211,7 +1260,7 @@ final class LinkwardenStore {
             linkDeduplicationStep = linkDuplicateGroups.isEmpty ? .finished : .review
             statusMessage = "Found \(linkDuplicateGroups.count) duplicate link groups."
         } catch {
-            handle(error)
+            if !Task.isCancelled { handle(error) }
         }
     }
 
@@ -1761,6 +1810,7 @@ enum LinkDuplicateFinder {
         let progressInterval = max(links.count / 100, 1)
 
         for (index, link) in links.enumerated() {
+            if Task.isCancelled { return [] }
             if let normalizedURL = normalizedURL(link.url) {
                 normalizedLinks.append((normalizedURL, link))
             }
@@ -1778,6 +1828,7 @@ enum LinkDuplicateFinder {
         var duplicateGroups: [LinkDuplicateGroup] = []
 
         for (index, entries) in groupedLinks.values.enumerated() {
+            if Task.isCancelled { return [] }
             if let group = group(from: entries, collectionByID: collectionByID, collections: collections, tags: tags) {
                 duplicateGroups.append(group)
             }
@@ -1936,6 +1987,17 @@ struct MergeSuggestionCandidate: Sendable {
 }
 
 enum MergeSuggestionFinder {
+    nonisolated static func cancellableSuggestions(for candidates: [MergeCandidate]) async -> [MergeSuggestionCandidate] {
+        let task = Task.detached {
+            suggestions(for: candidates)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
     nonisolated private static let minimumScore = 0.76
     nonisolated private static let maximumSuggestions = 100
 
@@ -1946,7 +2008,9 @@ enum MergeSuggestionFinder {
         var scoredSuggestions: [MergeSuggestionCandidate] = []
 
         for firstIndex in preparedCandidates.indices {
+            if Task.isCancelled { return [] }
             for secondIndex in preparedCandidates.indices.dropFirst(firstIndex + 1) {
+                if Task.isCancelled { return [] }
                 let first = preparedCandidates[firstIndex]
                 let second = preparedCandidates[secondIndex]
                 guard shouldCompare(first.normalizedName, second.normalizedName) else { continue }

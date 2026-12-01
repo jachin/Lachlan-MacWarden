@@ -5,6 +5,48 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct Lachlan_MacWardenTests {
+    @Test func stoppingToolScansCancelsRequestsAndReturnsToScan() async throws {
+        let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HangingScanURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let store = LinkwardenStore(credentials: credentials, session: session, libraryCache: try LinkwardenLibraryCache(isStoredInMemory: true))
+
+        for tool: WorkspaceTool in [.deduplicate, .tagMerge, .collectionMerge, .emptyTags, .emptyCollections] {
+            store.startToolScan(tool)
+            for _ in 0..<100 {
+                if scanIsRunning(tool, store: store) { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(scanIsRunning(tool, store: store))
+            store.stopToolScan(tool)
+            for _ in 0..<100 {
+                if !scanIsRunning(tool, store: store) { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(!scanIsRunning(tool, store: store))
+            #expect(store.statusMessage == nil)
+        }
+
+        #expect(store.linkDeduplicationStep == .scan)
+        #expect(store.tagMergeSuggestionsStep == .scan)
+        #expect(store.collectionMergeSuggestionsStep == .scan)
+        #expect(store.emptyTagsStep == .scan)
+        #expect(store.emptyCollectionsStep == .scan)
+    }
+
+    private func scanIsRunning(_ tool: WorkspaceTool, store: LinkwardenStore) -> Bool {
+        switch tool {
+        case .deduplicate: store.isScanningLinkDuplicates
+        case .tagMerge: store.isScanningTagMergeSuggestions
+        case .collectionMerge: store.isScanningCollectionMergeSuggestions
+        case .emptyTags: store.isScanningEmptyTags
+        case .emptyCollections: store.isScanningEmptyCollections
+        case .deadLinks: store.isScanningDeadLinks
+        case .tagManager: false
+        }
+    }
+
     @Test func reselectingCurrentScopeKeepsLoadedLinksAndSelection() async throws {
         let credentials = LinkwardenCredentials(baseURL: try #require(URL(string: "https://linkwarden.example.com")), apiKey: "test-token")
         let session = makeSession { _ in throw URLError(.timedOut) }
@@ -1197,6 +1239,13 @@ private func response(_ json: String, for request: URLRequest, statusCode: Int =
         headerFields: ["Content-Type": "application/json"]
     ))
     return (response, Data(json.utf8))
+}
+
+private final class HangingScanURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
 }
 
 private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
