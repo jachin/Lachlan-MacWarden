@@ -888,7 +888,7 @@ private struct TagMergeSuggestionsToolView: View {
             }
 
             HStack {
-                Button("Cancel") {
+                Button("Done") {
                     store.cancelTagMergeSuggestionsTool()
                 }
                 .disabled(store.isApplyingTagMergeSuggestion)
@@ -1020,7 +1020,7 @@ private struct CollectionMergeSuggestionsToolView: View {
             }
 
             HStack {
-                Button("Cancel") {
+                Button("Done") {
                     store.cancelCollectionMergeSuggestionsTool()
                 }
                 .disabled(store.isApplyingCollectionMergeSuggestion)
